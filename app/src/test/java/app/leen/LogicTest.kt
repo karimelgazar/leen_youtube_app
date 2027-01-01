@@ -5,10 +5,22 @@ import app.leen.data.Avatar
 import app.leen.data.Channel
 import app.leen.data.PinHash
 import app.leen.data.Profile
+import app.leen.data.Playlist
+import app.leen.data.Crop
+import app.leen.data.Framing
+import app.leen.data.lacking
+import app.leen.ui.child.PROFILES_MARGIN
+import app.leen.ui.child.layOutProfiles
+import app.leen.ui.child.skyHeight
 import app.leen.data.Video
 import app.leen.data.withChannelFor
 import app.leen.data.withVideoFor
+import app.leen.data.withPlaylist
 import app.leen.data.withVideoHiddenFor
+import app.leen.data.withoutPlaylist
+import app.leen.data.findEmoji
+import app.leen.data.parseEmoji
+import app.leen.data.typedEmoji
 import app.leen.library.buildFeed
 import app.leen.youtube.YouTubeLink
 import app.leen.youtube.YouTubeParser
@@ -20,7 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
-    private val child = Profile("1", "Leen", Avatar("🐰", 0))
+    private val child = Profile("1", "Leen", Avatar("🐰"))
     private fun videos(vararg ids: String) = ids.map { Video(it, it) }
 
     @Test fun `links are recognised`() {
@@ -79,6 +91,69 @@ class LogicTest {
         val channel = Channel("A", "A")
         val both = family.withChannelFor(channel, setOf("1", "2"))
         assertEquals(both, both.withChannelFor(channel, setOf("1", "2")))
+    }
+
+    @Test fun `playlists drop videos that are no longer approved`() {
+        val songs = Video("s", "Song", channelId = "A")
+        val single = Video("x", "Single")
+        val playlist = Playlist("p", "Bedtime", listOf(songs, single, Video("z", "Other", channelId = "B")))
+        val profile = child.copy(channels = listOf(Channel("A", "A")), videos = listOf(single)).withPlaylist(playlist)
+        assertEquals(listOf(songs, single), profile.playable(playlist))
+        assertEquals(listOf(single), profile.copy(channels = emptyList()).playable(playlist))
+        assertEquals(listOf(single), profile.copy(hiddenVideos = listOf(songs)).playable(playlist))
+        assertEquals(listOf(playlist.copy(name = "New")), profile.withPlaylist(playlist.copy(name = "New")).playlists)
+        assertEquals(emptyList<Playlist>(), profile.withoutPlaylist("p").playlists)
+    }
+
+    @Test fun `profiles saved by the first version still open`() {
+        val old = """{"settings":{"lockTablet":true},"profiles":[{"id":"1","name":"Leen","avatar":{"emoji":"🐥","color":-6563604}}]}"""
+        val state = Json { ignoreUnknownKeys = true }.decodeFromString(AppState.serializer(), old)
+        assertEquals(Avatar("🐥"), state.profiles.single().avatar)
+        assertNull(state.profiles.single().theme)
+    }
+
+    @Test fun `emoji are found by typing them or by words`() {
+        val list = parseEmoji("🐰|Animals|rabbit face bunny أرنب\n🦁|Animals|lion face\n")
+        assertEquals("🐰", findEmoji(list, "bunny fa").single().symbol)
+        assertEquals("🐰", findEmoji(list, "أرنب").single().symbol)
+        assertEquals("🦁", typedEmoji("rab🦁"))
+        assertEquals("👨‍👩‍👧", typedEmoji("👨‍👩‍👧"))
+        assertNull(typedEmoji("lion 1"))
+    }
+
+    @Test fun `profiles never touch the corner drawing`() {
+        for ((width, height) in listOf(1097f to 686f, 686f to 1097f, 1280f to 800f, 800f to 480f)) for (count in 2..25) {
+            val plan = layOutProfiles(count, width, height)
+            val u = skyHeight(width, height, plan.sky)
+            val what = "$count on $width x $height: $plan"
+            if (plan.scrolls) {
+                assertTrue(what, PROFILES_MARGIN + plan.width(plan.columns) <= width - u * 1.32f)
+                continue
+            }
+            val right = (width + plan.width(plan.columns)) / 2
+            val bottom = plan.top + plan.height((count + plan.columns - 1) / plan.columns)
+            assertTrue(what, plan.top >= PROFILES_MARGIN && right <= width && bottom <= height)
+            assertTrue(what, bottom <= height - u * 0.9f || right <= width - u)
+            assertTrue(what, bottom <= height - u * 0.38f || right <= width - u * 1.32f)
+        }
+        assertEquals(160f, layOutProfiles(3, 1097f, 686f).picture)
+    }
+
+    @Test fun `a framed photo always fills the circle`() {
+        assertEquals(Crop(200f, 0f, 400f), Framing().crop(800, 400))
+        assertEquals(Crop(0f, 0f, 400f), Framing(1f, x = 9f, y = 9f).within(800, 400).crop(800, 400))
+        assertEquals(Crop(600f, 200f, 200f), Framing(2f, x = -9f, y = -9f).within(800, 400).crop(800, 400))
+        assertEquals(Framing.MAX_ZOOM, Framing(50f).within(10, 10).zoom)
+    }
+
+    @Test fun `only children without something are asked about`() {
+        val song = Video("s", "Song", channelId = "A")
+        val has = child.copy(id = "has", channels = listOf(Channel("A", "A")))
+        val single = child.copy(id = "single", videos = listOf(song))
+        val hidden = has.copy(id = "hidden", hiddenVideos = listOf(song))
+        val all = listOf(has, single, hidden, child.copy(id = "none"))
+        assertEquals(listOf("single", "none"), all.lacking(Channel("A", "A")).map { it.id })
+        assertEquals(listOf("hidden", "none"), all.lacking(song).map { it.id })
     }
 
     @Test fun `pin is checked against its hash`() {
