@@ -10,6 +10,7 @@ import app.leen.data.Crop
 import app.leen.data.Framing
 import app.leen.data.lacking
 import app.leen.ui.child.PROFILES_MARGIN
+import app.leen.ui.child.howManyFit
 import app.leen.ui.child.layOutProfiles
 import app.leen.ui.child.skyHeight
 import app.leen.data.Video
@@ -22,7 +23,10 @@ import app.leen.data.findEmoji
 import app.leen.data.parseEmoji
 import app.leen.data.typedEmoji
 import app.leen.library.buildFeed
+import app.leen.library.findChannels
 import app.leen.library.musicRank
+import app.leen.library.onlyFrom
+import app.leen.library.pickedFirst
 import app.leen.music.Heard
 import app.leen.youtube.YouTubeLink
 import app.leen.youtube.YouTubeParser
@@ -91,6 +95,31 @@ class LogicTest {
             profile, mapOf("A" to videos("music", "unknown", "fresh", "quiet", "label")), 1, new = setOf("fresh"),
         ) { musicRank(titleSaysNoMusic = it.id == "label", heard[it.id]) }
         assertEquals(listOf("quiet", "label", "fresh", "unknown", "music"), feed.map { it.id })
+    }
+
+    @Test fun `picked channels come first and decide the feed`() {
+        val channels = listOf("a", "b", "c", "d").map { Channel(it, it) }
+        assertEquals(listOf("c", "a", "b", "d"), pickedFirst(channels, listOf("c", "a", "gone")).map { it.id })
+        val feed = listOf(Video("1", "", "a"), Video("2", "", "b"), Video("3", "", "c"))
+        assertEquals(listOf("1", "3"), feed.onlyFrom(listOf("c", "a")).map { it.id })
+        assertEquals(feed, feed.onlyFrom(emptyList()))
+    }
+
+    @Test fun `channels are found however they are spelled`() {
+        val channels = listOf("Coco Melon", "أناشيد الأطفال", "Peppa Pig").map { Channel(it, it) }
+        fun found(query: String) = findChannels(channels, query).map { it.title }
+        assertEquals(listOf("Coco Melon"), found("cocom"))
+        assertEquals(listOf("Peppa Pig"), found("pig pep"))
+        assertEquals(listOf("أناشيد الأطفال"), found("اناشيد اط"))
+        assertEquals(emptyList<String>(), found("zzz"))
+        assertEquals(3, found("  ").size)
+    }
+
+    @Test fun `as many picked channels are shown as fit beside the others' number`() {
+        assertEquals(3, howManyFit(listOf(100, 100, 100), total = 3, more = 40, gap = 10, room = 320))
+        assertEquals(2, howManyFit(listOf(100, 100, 100), total = 4, more = 40, gap = 10, room = 320))
+        assertEquals(1, howManyFit(listOf(100, 100), total = 2, more = 40, gap = 10, room = 200))
+        assertEquals(0, howManyFit(listOf(100, 100), total = 2, more = 40, gap = 10, room = 120))
     }
 
     @Test fun `daily limit counts down, can be extended and resets`() {
