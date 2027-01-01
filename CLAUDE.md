@@ -63,6 +63,9 @@ installed apps keep the old one.
 
 ## Checks
 
+Phones matter too: check new screens at 1080x2340, density 420 (`adb shell wm size`).
+Releases are made by pushing a `v*` tag; see README.
+
 Build installable files with `tools/build-release.sh`; plain Gradle output has the
 old signature and will not install over the app. Run `mise exec -- ./gradlew testDebugUnitTest` for logic. Playback, Shorts and
 extensions can only be checked on a device or the `leen_test` emulator; the
