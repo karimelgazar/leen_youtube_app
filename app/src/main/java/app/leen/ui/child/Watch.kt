@@ -23,6 +23,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +67,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
     var started by remember(video.id) { mutableStateOf(false) }
     var problem by remember(video.id) { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
+    var canDownload by remember(settings.downloader) { mutableStateOf(model.downloadApp.isInstalled(settings.downloader)) }
     val leave = { model.go(Screen.Child(profile.id)) }
 
     // Where the last jump went. The page needs a moment to report it, and quick taps add up.
@@ -192,6 +197,10 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
             RoundButton("Back to videos", leave, 72.dp, Modifier.align(Alignment.TopStart).padding(24.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(38.dp), tint = Color.White)
             }
+            if (canDownload) {
+                val download = { if (!model.downloadApp.open(settings.downloader, video)) canDownload = false }
+                RoundButton("Download", download, 72.dp, Modifier.align(Alignment.TopEnd).padding(24.dp)) { DownloadArrow() }
+            }
         }
     } }
 }
@@ -309,4 +318,16 @@ private fun PauseBars() = Canvas(Modifier.size(56.dp)) {
     listOf(size.width * 0.08f, size.width * 0.62f).forEach { x ->
         drawRoundRect(Color.White, Offset(x, 0f), bar, CornerRadius(bar.width / 3))
     }
+}
+
+/** An arrow down into a tray. */
+@Composable
+private fun DownloadArrow() = Canvas(Modifier.size(36.dp)) {
+    val w = size.width
+    val line = Stroke(w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawPath(Path().apply {
+        moveTo(w * 0.5f, w * 0.08f); lineTo(w * 0.5f, w * 0.64f)
+        moveTo(w * 0.26f, w * 0.42f); lineTo(w * 0.5f, w * 0.66f); lineTo(w * 0.74f, w * 0.42f)
+        moveTo(w * 0.1f, w * 0.7f); lineTo(w * 0.1f, w * 0.92f); lineTo(w * 0.9f, w * 0.92f); lineTo(w * 0.9f, w * 0.7f)
+    }, Color.White, style = line)
 }

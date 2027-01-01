@@ -6,6 +6,16 @@
     <!-- Shows the PIN screen when a child tries to leave the app. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- The apps of data/Model.kt's Downloader. Android hides other apps unless they are named. -->
+    <queries>
+        <package android:name="com.deniscerri.ytdl" />
+        <package android:name="com.junkfood.seal" />
+        <package android:name="com.maheshtechnicals.sealplus" />
+        <package android:name="org.schabi.newpipe" />
+        <package android:name="InfinityLoop1309.NewPipeEnhanced" />
+        <package android:name="com.github.libretube" />
+    </queries>
+
     <application
         android:name=".LeenApp"
         android:allowBackup="false"

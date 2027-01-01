@@ -65,6 +65,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     )
     val approval = Approval(youTube, viewModelScope)
     val exitGuard = ExitGuard(app)
+    val downloadApp = DownloadApp(app)
 
     var screen by mutableStateOf(
         when {

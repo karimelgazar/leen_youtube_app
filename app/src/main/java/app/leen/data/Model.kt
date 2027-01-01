@@ -20,6 +20,8 @@ data class Settings(
     val fillScreen: Boolean = false,
     /** Swiping up or down over a video changes its volume or brightness. */
     val swipeControls: Boolean = true,
+    /** The app that the download button over a video opens. */
+    val downloader: Downloader = Downloader.YTDLNIS,
     val theme: ThemeMode = ThemeMode.LIGHT,
     /** Ask for the PIN when a child tries to leave the app. */
     val pinToLeave: Boolean = true,
@@ -30,6 +32,21 @@ data class Settings(
 enum class ThemeMode(val label: String) {
     LIGHT("Light"),
     DARK("Dark"),
+}
+
+/**
+ * Apps that download a shared YouTube link. [id] is the app's package and [screen]
+ * the part that takes the link. New ones also go under "queries" in the manifest.
+ */
+@Serializable
+enum class Downloader(val label: String, val id: String, val screen: String) {
+    NONE("No button", "", ""),
+    YTDLNIS("YTDLnis", "com.deniscerri.ytdl", "ShareActivity"),
+    SEAL("Seal", "com.junkfood.seal", "QuickDownloadActivity"),
+    SEAL_PLUS("Seal Plus", "com.maheshtechnicals.sealplus", "QuickDownloadActivity"),
+    NEWPIPE("NewPipe", "org.schabi.newpipe", "RouterActivity"),
+    PIPEPIPE("PipePipe", "InfinityLoop1309.NewPipeEnhanced", "RouterActivity"),
+    LIBRETUBE("LibreTube", "com.github.libretube", "DownloadActivity"),
 }
 
 /** [id] is YouTube's own name for the quality. */

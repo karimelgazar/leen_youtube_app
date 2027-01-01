@@ -5,7 +5,9 @@ import java.net.URLDecoder
 
 /** What a YouTube address points at. */
 sealed interface YouTubeLink {
-    data class Video(val id: String) : YouTubeLink
+    data class Video(val id: String) : YouTubeLink {
+        val url get() = "https://www.youtube.com/watch?v=$id"
+    }
 
     /** [url] may use a handle such as `/@name`, so it still has to be looked up. */
     data class Channel(val url: String) : YouTubeLink

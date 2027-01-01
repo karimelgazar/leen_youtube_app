@@ -46,6 +46,7 @@ class LogicTest {
             "Look! https://youtu.be/XqZsoesa55w?si=abc",
             "youtube.com/shorts/XqZsoesa55w",
         ).forEach { assertEquals(it, video, YouTubeLink.parse(it)) }
+        assertEquals("downloaders get a link back to the same video", video, YouTubeLink.parse(video.url))
         val channel = YouTubeLink.Channel("https://www.youtube.com/@Pinkfong")
         listOf("@Pinkfong", "https://m.youtube.com/@Pinkfong/videos").forEach { assertEquals(channel, YouTubeLink.parse(it)) }
     }

@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.leen.AppModel
 import app.leen.ParentTab
 import app.leen.Screen
+import app.leen.data.Downloader
 import app.leen.data.Quality
 import app.leen.data.ThemeMode
 import app.leen.ui.common.SmallButton
@@ -30,6 +32,12 @@ fun SettingsPage(model: AppModel) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val permitted = isExitGuardPermitted(model.exitGuard)
+    // Looked up again after a parent installed one and came back.
+    var installed by remember { mutableStateOf(emptySet<Downloader>()) }
+    LifecycleResumeEffect(Unit) {
+        installed = Downloader.entries.filterTo(mutableSetOf(), model.downloadApp::isInstalled)
+        onPauseOrDispose {}
+    }
     val openOptions = { extension: StoreExtension ->
         model.engine.openOptions(extension) {}
         model.go(Screen.Parent(ParentTab.YOUTUBE))
@@ -58,12 +66,23 @@ fun SettingsPage(model: AppModel) {
                 ) { on -> model.changeSettings { it.copy(fillScreen = on) } }
                 SwitchRow(
                     "Swipe for volume and brightness",
-                    "While watching: up or down on the right for volume, on the left for brightness.",
+                    "While watching: up or down on the right third for volume, on the left third for brightness. Down in the middle always closes the video.",
                     settings.swipeControls,
                 ) { on -> model.changeSettings { it.copy(swipeControls = on) } }
                 ChoiceRow("Picture quality", "Choose a lower one if videos stutter or use too much data.", Quality.entries, settings.quality, { it.label }) { quality ->
                     model.changeSettings { it.copy(quality = quality) }
                 }
+                ChoiceRow(
+                    "Download button",
+                    when {
+                        settings.downloader == Downloader.NONE -> "Choose an app to show a button over videos that downloads them."
+                        settings.downloader in installed -> "Over a video, at the top right. Opens this app's download window."
+                        else -> "${settings.downloader.label} is not installed, so the button is hidden."
+                    },
+                    Downloader.entries,
+                    settings.downloader,
+                    { if (it == Downloader.NONE || it in installed) it.label else "${it.label} (not installed)" },
+                ) { app -> model.changeSettings { it.copy(downloader = app) } }
             }
         }
         item {
