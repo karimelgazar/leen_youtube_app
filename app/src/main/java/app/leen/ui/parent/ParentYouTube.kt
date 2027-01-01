@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -18,12 +16,10 @@ import app.leen.AppModel
 import app.leen.engine.EngineStatus
 import app.leen.engine.SIGN_IN
 import app.leen.engine.YOUTUBE
-import app.leen.ui.LeenColors
 import app.leen.ui.common.BackButton
 import app.leen.ui.common.BrowserView
-import app.leen.youtube.YouTubeLink
 
-/** All of YouTube, with a heart to approve what is open. */
+/** All of YouTube, with buttons to approve what is open. */
 @Composable
 fun ParentYouTube(model: AppModel) {
     val page = model.engine.parentPage
@@ -40,33 +36,10 @@ fun ParentYouTube(model: AppModel) {
                 BackButton({ if (page.canGoBack) page.back() })
                 IconButton({ page.load(YOUTUBE) }) { Icon(Icons.Default.Home, "YouTube home") }
                 IconButton({ page.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
-                Spacer(Modifier.weight(1f))
-                HeartButton(model, page.url)
+                ApproveButtons(model, page.url, Modifier.weight(1f))
             }
         }
         EngineGate(model) { BrowserView(page, Modifier.fillMaxSize()) }
-    }
-}
-
-@Composable
-private fun HeartButton(model: AppModel, url: String) {
-    val link = YouTubeLink.parse(url)
-    val approved = link is YouTubeLink.Video && model.family.profiles.any { p -> p.videos.any { it.id == link.id } }
-    Button(
-        onClick = { model.approval.ask(url) },
-        enabled = link != null,
-        colors = ButtonDefaults.buttonColors(containerColor = LeenColors.Coral),
-    ) {
-        Icon(if (approved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            when {
-                approved -> "Approved"
-                link is YouTubeLink.Channel -> "Approve this channel"
-                link != null -> "Approve this video"
-                else -> "Open a video to approve it"
-            }
-        )
     }
 }
 

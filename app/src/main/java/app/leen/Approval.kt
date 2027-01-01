@@ -16,32 +16,36 @@ sealed interface Approvable {
     data class OfChannel(val channel: Channel) : Approvable
 }
 
+/** What to do with it. */
+enum class ApprovalKind { VIDEO, CHANNEL, NEVER }
+
 sealed interface ApprovalRequest {
     data object Loading : ApprovalRequest
-    data class Ready(val item: Approvable) : ApprovalRequest
+    /** Without a [kind], as for a shared link, the parent still has to choose one. */
+    data class Ready(val item: Approvable, val kind: ApprovalKind? = null) : ApprovalRequest
     data class Failed(val message: String) : ApprovalRequest
 }
 
-/** The heart button: finds out what a link points at, then asks who it is for. */
+/** Approving: finds out what a link points at, then asks who it is for. */
 class Approval(private val youTube: YouTube, private val scope: CoroutineScope) {
     var request by mutableStateOf<ApprovalRequest?>(null)
         private set
 
-    fun ask(item: Approvable) {
-        request = ApprovalRequest.Ready(item)
+    fun ask(item: Approvable, kind: ApprovalKind) {
+        request = ApprovalRequest.Ready(item, kind)
     }
 
     fun ask(address: String) {
         val link = YouTubeLink.parse(address)
         if (link == null) {
-            request = ApprovalRequest.Failed("Open a video or a channel first, then tap the heart.")
+            request = ApprovalRequest.Failed("This link is not a YouTube video or channel.")
             return
         }
         request = ApprovalRequest.Loading
         scope.launch {
             val found = runCatching { lookUp(link) }
             if (request != ApprovalRequest.Loading) return@launch // closed meanwhile
-            request = found.getOrNull()?.let(ApprovalRequest::Ready)
+            request = found.getOrNull()?.let { ApprovalRequest.Ready(it) }
                 ?: ApprovalRequest.Failed(
                     if (found.isFailure) "Could not reach YouTube. Check the internet connection and try again."
                     else "YouTube could not find this video or channel."

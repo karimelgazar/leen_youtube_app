@@ -12,14 +12,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.leen.AppModel
+import app.leen.ApprovalKind
+import app.leen.ApprovalKind.CHANNEL
+import app.leen.ApprovalKind.NEVER
+import app.leen.ApprovalKind.VIDEO
 import app.leen.Approvable
 import app.leen.ApprovalRequest
 import app.leen.data.Channel
+import app.leen.data.lacking
 import app.leen.ui.common.AvatarImage
 
-private enum class Scope(val label: String) { VIDEO("This video"), CHANNEL("Whole channel"), NEVER("Never show") }
-
-/** Opened by the heart: what to approve, and for which children. */
+/** Asks for which children to approve something, and first what, if that is not known yet. */
 @Composable
 fun ApprovalDialog(model: AppModel, request: ApprovalRequest) {
     val close = model.approval::close
@@ -40,42 +43,47 @@ fun ApprovalDialog(model: AppModel, request: ApprovalRequest) {
             title = { Text("Nothing to approve") },
             text = { Text(request.message) },
         )
-        is ApprovalRequest.Ready -> Choose(model, request.item, close)
+        is ApprovalRequest.Ready -> Choose(model, request, close)
     }
 }
 
 @Composable
-private fun Choose(model: AppModel, item: Approvable, close: () -> Unit) {
+private fun Choose(model: AppModel, request: ApprovalRequest.Ready, close: () -> Unit) {
+    val item = request.item
     val video = (item as? Approvable.OfVideo)?.video
     val channel = (item as? Approvable.OfChannel)?.channel
         ?: video?.let { Channel(it.channelId, it.channelTitle) }
         ?: return
-    var scope by remember(item) { mutableStateOf(if (video != null) Scope.VIDEO else Scope.CHANNEL) }
-    val current = when (scope) {
-        Scope.VIDEO -> model.childrenWith(checkNotNull(video))
-        Scope.CHANNEL -> model.childrenWith(channel)
-        Scope.NEVER -> model.childrenNotSeeing(checkNotNull(video))
+    var kind by remember(request) { mutableStateOf(request.kind ?: if (video != null) VIDEO else CHANNEL) }
+    // Approving lists only the children still without it. Hiding can also be undone here, so it lists all.
+    val everyone = model.family.profiles
+    val listed = when (kind) {
+        VIDEO -> everyone.lacking(checkNotNull(video))
+        CHANNEL -> everyone.lacking(channel)
+        NEVER -> everyone
     }
-    val everyone = model.family.profiles.map { it.id }.toSet()
-    // Nobody has it yet: suggest all children. Otherwise show who already does.
-    var children by remember(item, scope) { mutableStateOf(current.ifEmpty { everyone }) }
+    val hiddenFor = if (video == null) emptySet() else model.childrenNotSeeing(video)
+    var children by remember(request, kind) {
+        mutableStateOf(if (kind == NEVER && hiddenFor.isNotEmpty()) hiddenFor else listed.mapTo(mutableSetOf()) { it.id }.toSet())
+    }
 
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(video?.title ?: channel.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
+        title = { Text(if (video == null || kind == CHANNEL) channel.title else video.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (video != null) ScopePicker(scope) { scope = it }
+                if (video != null && request.kind == null) KindPicker(kind) { kind = it }
                 Text(
-                    when (scope) {
-                        Scope.VIDEO -> "Adds only this video."
-                        Scope.CHANNEL -> "Adds every video from ${channel.title}, including ones it uploads later."
-                        Scope.NEVER -> "Keeps this video away even if its channel is approved."
+                    when {
+                        listed.isEmpty() -> "Already approved for all children."
+                        kind == VIDEO -> "Adds only this video."
+                        kind == CHANNEL -> "Adds every video from ${channel.title}, including ones it uploads later."
+                        else -> "Keeps this video away even if its channel is approved."
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Column {
-                    model.family.profiles.forEach { profile ->
+                    listed.forEach { profile ->
                         val ticked = profile.id in children
                         Row(
                             Modifier.fillMaxWidth()
@@ -97,28 +105,29 @@ private fun Choose(model: AppModel, item: Approvable, close: () -> Unit) {
         confirmButton = {
             Button(
                 onClick = {
-                    when (scope) {
-                        Scope.VIDEO -> model.approveVideo(checkNotNull(video), children)
-                        Scope.CHANNEL -> model.approveChannelOf(channel, children)
-                        Scope.NEVER -> model.hideVideo(checkNotNull(video), children)
+                    when (kind) {
+                        VIDEO -> checkNotNull(video).let { model.approveVideo(it, model.childrenWith(it) + children) }
+                        CHANNEL -> model.approveChannelOf(channel, model.childrenWith(channel) + children)
+                        NEVER -> model.hideVideo(checkNotNull(video), children)
                     }
                     close()
                 },
-                enabled = children.isNotEmpty() || current.isNotEmpty(),
-            ) { Text("Save") }
+                enabled = children.isNotEmpty() || (kind == NEVER && hiddenFor.isNotEmpty()),
+            ) { Text(if (kind == NEVER) "Save" else "Approve") }
         },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }
 
 @Composable
-private fun ScopePicker(chosen: Scope, onChoose: (Scope) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    Scope.entries.forEachIndexed { index, scope ->
+private fun KindPicker(chosen: ApprovalKind, onChoose: (ApprovalKind) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    val labels = mapOf(VIDEO to "This video", CHANNEL to "Whole channel", NEVER to "Never show")
+    labels.entries.forEachIndexed { index, (kind, label) ->
         SegmentedButton(
-            selected = scope == chosen,
-            onClick = { onChoose(scope) },
-            shape = SegmentedButtonDefaults.itemShape(index, Scope.entries.size),
+            selected = kind == chosen,
+            onClick = { onChoose(kind) },
+            shape = SegmentedButtonDefaults.itemShape(index, labels.size),
             icon = {},
-        ) { Text(scope.label, maxLines = 1) }
+        ) { Text(label, maxLines = 1) }
     }
 }
