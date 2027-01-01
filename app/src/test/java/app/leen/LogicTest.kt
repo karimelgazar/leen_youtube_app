@@ -27,6 +27,7 @@ import app.leen.youtube.YouTubeParser
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,6 +69,16 @@ class LogicTest {
         val all = mapOf("A" to (1..30).map { Video("v$it", "") })
         assertEquals(buildFeed(profile, all, 7), buildFeed(profile, all, 7))
         assertEquals(all.getValue("A").toSet(), buildFeed(profile, all, 7).toSet())
+    }
+
+    @Test fun `a new mix changes the order and puts new videos first`() {
+        val profile = child.copy(channels = listOf(Channel("A", "A"), Channel("B", "B")))
+        val all = mapOf("A" to (1..30).map { Video("a$it", "") }, "B" to (1..30).map { Video("b$it", "") })
+        val before = buildFeed(profile, all, 1)
+        val after = buildFeed(profile, all, 2, new = setOf("a7", "b9"))
+        assertEquals(before.toSet(), after.toSet())
+        assertEquals(setOf("a7", "b9"), after.take(2).map { it.id }.toSet())
+        assertNotEquals(before, buildFeed(profile, all, 2))
     }
 
     @Test fun `daily limit counts down, can be extended and resets`() {
