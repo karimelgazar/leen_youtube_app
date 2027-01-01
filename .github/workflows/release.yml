@@ -1,0 +1,53 @@
+# Pushing a tag such as v0.8.1 tests, builds, signs and publishes that version.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Holds the signing keys. Only v* tags can use it.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Check the version and its notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -qF "versionName = \"$version\"" app/build.gradle.kts
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md"
+      - name: Test and build
+        run: ./gradlew testDebugUnitTest assembleRelease --console=plain
+      - name: Sign
+        env:
+          LEEN_KEYS: ${{ runner.temp }}/keys
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          LINEAGE: ${{ secrets.LINEAGE }}
+          OLD_KEYSTORE: ${{ secrets.OLD_KEYSTORE }}
+        run: |
+          umask 077
+          trap 'rm -rf "$LEEN_KEYS"' EXIT
+          mkdir "$LEEN_KEYS"
+          echo "$KEYSTORE" | base64 -d > "$LEEN_KEYS/leen.keystore"
+          echo "$LINEAGE" | base64 -d > "$LEEN_KEYS/lineage"
+          echo "$OLD_KEYSTORE" | base64 -d > "$LEEN_KEYS/debug.keystore"
+          printf '%s\n' "$KEYSTORE_PASSWORD" > "$LEEN_KEYS/password"
+          tools/sign.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app="$RUNNER_TEMP/Leen-${GITHUB_REF_NAME#v}.apk"
+          cp app/build/outputs/signed/leen-arm64-v8a.apk "$app"
+          gh release create "$GITHUB_REF_NAME" "$app" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Leen ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
