@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +46,7 @@ import app.leen.data.Profile
 import app.leen.data.ThemeMode
 import app.leen.ui.LeenColors
 import app.leen.ui.common.AvatarImage
+import app.leen.ui.common.isNarrow
 import app.leen.ui.common.ChannelImage
 import app.leen.ui.common.ThemeRevealBox
 import app.leen.ui.common.VideoPicture
@@ -135,12 +137,12 @@ fun ChildHome(model: AppModel, profile: Profile) {
 @Composable
 private fun BarButton(text: String, icon: ImageVector, onClick: () -> Unit) = Surface(onClick, shape = CircleShape) {
     Row(
-        Modifier.padding(start = 18.dp, end = 24.dp, top = 14.dp, bottom = 14.dp),
+        Modifier.padding(start = 18.dp, end = if (isNarrow()) 18.dp else 24.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, Modifier.size(30.dp))
-        Text(text, maxLines = 1, style = MaterialTheme.typography.titleLarge)
+        Icon(icon, text, Modifier.size(30.dp))
+        if (!isNarrow()) Text(text, Modifier.clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.titleLarge)
     }
 }
 

@@ -39,7 +39,7 @@ fun OfferSignIn(onSignIn: () -> Unit, onSkip: () -> Unit) {
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            "You sign in on Google's own page. The login stays on this tablet.",
+            "You sign in on Google's own page. The login stays on this device.",
             style = MaterialTheme.typography.bodyLarge,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

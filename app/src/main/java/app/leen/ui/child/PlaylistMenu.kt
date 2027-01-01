@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.leen.data.Playlist
 import app.leen.data.Video
 import app.leen.ui.common.Thumbnail
+import app.leen.ui.common.isNarrow
 
 /** Drops down under the Playlists button. Tapping a playlist starts its first video. */
 @Composable
@@ -38,12 +39,12 @@ fun BoxScope.PlaylistMenu(
     val corner = TransformOrigin(0.8f, 0f)
     AnimatedVisibility(
         open,
-        Modifier.align(Alignment.TopEnd).padding(top = 88.dp, end = 110.dp, bottom = 24.dp),
+        Modifier.align(Alignment.TopEnd).padding(start = 16.dp, top = 88.dp, end = if (isNarrow()) 16.dp else 110.dp, bottom = 24.dp),
         enter = fadeIn() + scaleIn(initialScale = 0.7f, transformOrigin = corner),
         exit = fadeOut() + scaleOut(targetScale = 0.7f, transformOrigin = corner),
     ) {
         Surface(shape = RoundedCornerShape(28.dp), shadowElevation = 16.dp) {
-            LazyColumn(Modifier.width(400.dp), contentPadding = PaddingValues(12.dp)) {
+            LazyColumn(Modifier.widthIn(max = 400.dp), contentPadding = PaddingValues(12.dp)) {
                 items(playlists, key = { it.first.id }) { (playlist, videos) ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
@@ -51,7 +52,7 @@ fun BoxScope.PlaylistMenu(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Thumbnail(videos.first(), Modifier.width(144.dp).aspectRatio(16 / 9f).clip(RoundedCornerShape(16.dp)))
+                        Thumbnail(videos.first(), Modifier.width(if (isNarrow()) 112.dp else 144.dp).aspectRatio(16 / 9f).clip(RoundedCornerShape(16.dp)))
                         Column {
                             Text(playlist.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(

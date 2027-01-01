@@ -52,25 +52,29 @@ fun EditPlaylist(model: AppModel, profile: Profile, playlistId: String?) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 28.dp, top = 20.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            BackButton(back)
-            Text(if (existing == null) "New playlist" else "Edit playlist", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-            if (existing != null) TextButton({
-                model.family.editProfile(profile.id) { it.withoutPlaylist(existing.id) }
-                back()
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            Button(
-                onClick = {
-                    val playlist = Playlist(existing?.id ?: UUID.randomUUID().toString(), name.trim(), picked)
-                    model.family.editProfile(profile.id) { it.withPlaylist(playlist) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                BackButton(back)
+                Text(if (existing == null) "New playlist" else "Edit playlist", style = MaterialTheme.typography.headlineLarge)
+            }
+            Row(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (existing != null) TextButton({
+                    model.family.editProfile(profile.id) { it.withoutPlaylist(existing.id) }
                     back()
-                },
-                enabled = name.isNotBlank() && picked.isNotEmpty(),
-            ) { Text("Save playlist") }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = {
+                        val playlist = Playlist(existing?.id ?: UUID.randomUUID().toString(), name.trim(), picked)
+                        model.family.editProfile(profile.id) { it.withPlaylist(playlist) }
+                        back()
+                    },
+                    enabled = name.isNotBlank() && picked.isNotEmpty(),
+                ) { Text("Save playlist") }
+            }
         }
         LazyVerticalGrid(
             GridCells.Adaptive(230.dp),

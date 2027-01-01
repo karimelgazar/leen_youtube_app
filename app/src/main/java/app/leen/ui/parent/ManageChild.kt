@@ -66,12 +66,21 @@ fun ManageChild(model: AppModel, profile: Profile) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                BackButton(back)
-                AvatarImage(profile.avatar, 72.dp)
-                Text(profile.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge)
-                SmallButton("Edit", { model.go(Screen.EditChild(profile.id)) }, icon = Icons.Default.Edit)
-                SmallButton("Delete", { deleting = true }, icon = Icons.Default.Delete, danger = true)
+            // The buttons move to a second line when a phone has no room for them.
+            FlowRow(
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BackButton(back)
+                    AvatarImage(profile.avatar, 72.dp)
+                    Text(profile.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SmallButton("Edit", { model.go(Screen.EditChild(profile.id)) }, icon = Icons.Default.Edit)
+                    SmallButton("Delete", { deleting = true }, icon = Icons.Default.Delete, danger = true)
+                }
             }
         }
         item { Heading("Add channels and videos") }
@@ -117,7 +126,7 @@ fun ManageChild(model: AppModel, profile: Profile) {
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${profile.name}?") },
-            text = { Text("This removes the profile and its approved channels and videos from this tablet.") },
+            text = { Text("This removes the profile and its approved channels and videos from this device.") },
             confirmButton = {
                 TextButton({
                     back()
@@ -150,7 +159,7 @@ private fun Options(model: AppModel, profile: Profile) {
             val progress = if (toHear.isEmpty()) "" else " Checked ${toHear.count(model.music::isChecked)} of ${toHear.size} so far."
             SwitchRow(
                 "Use a local AI model to recognize music",
-                "Also listens to the first minute of the other videos, on this tablet. Needs about 0.4 MB per video, only on Wi-Fi. " +
+                "Also listens to the first minute of the other videos, on this device. Needs about 0.4 MB per video, only on Wi-Fi. " +
                     "It can mistake singing without instruments for music.$progress",
                 profile.listenForMusic,
             ) { on -> edit { it.copy(listenForMusic = on) } }
