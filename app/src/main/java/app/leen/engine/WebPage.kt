@@ -225,6 +225,7 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
         put("mode", if (isChild) "child" else "parent")
         put("hideShorts", settings.hideShorts)
         put("quality", settings.quality.id)
+        put("fill", settings.fillScreen)
     }
 
     private fun send(type: String, fill: JSONObject.() -> Unit = {}) {

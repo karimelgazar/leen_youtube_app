@@ -21,6 +21,7 @@ port.onMessage.addListener((message) => {
       qualityFor = null;
       root.classList.toggle("leen-hide-shorts", config.hideShorts);
       root.classList.toggle("leen-child", config.mode === "child");
+      root.classList.toggle("leen-fill", config.fill);
       tidyShorts();
       break;
     case "play":

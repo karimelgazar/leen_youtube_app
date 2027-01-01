@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.leen.data.Settings
+import app.leen.data.ThemeMode
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,7 @@ class Engine(context: Context) {
 
     fun start(initial: Settings) {
         settings = initial
+        applyTheme()
         childPage.settings = initial
         parentPage.settings = initial
         if (setup?.isActive == true || status == EngineStatus.READY) return
@@ -78,6 +80,7 @@ class Engine(context: Context) {
     fun update(new: Settings) {
         val extensionsChanged = new.blockAds != settings.blockAds || new.skipSponsors != settings.skipSponsors
         settings = new
+        applyTheme()
         childPage.settings = new
         parentPage.settings = new
         if (extensionsChanged && status == EngineStatus.READY) {
@@ -86,6 +89,13 @@ class Engine(context: Context) {
                 parentPage.reload()
             }
         }
+    }
+
+    /** YouTube follows the app's default theme in parent mode. */
+    private fun applyTheme() {
+        runtime.settings.preferredColorScheme =
+            if (settings.theme == ThemeMode.DARK) GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            else GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
     }
 
     /** The extension's own settings page, opened in the parent's browser. */
