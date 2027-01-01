@@ -9,14 +9,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,10 +33,12 @@ import app.leen.Approvable
 import app.leen.Screen
 import app.leen.data.Channel
 import app.leen.data.Profile
+import app.leen.data.ThemeMode
 import app.leen.data.Video
 import app.leen.ui.common.AvatarImage
 import app.leen.ui.common.BackButton
 import app.leen.ui.common.ChannelImage
+import app.leen.ui.common.SmallButton
 import app.leen.ui.common.Thumbnail
 import app.leen.youtube.SearchResults
 import app.leen.youtube.YouTubeLink
@@ -44,6 +54,9 @@ fun ManageChild(model: AppModel, profile: Profile) {
     BackHandler(onBack = back)
     val search = remember { SearchState() }
     var deleting by remember { mutableStateOf(false) }
+    var showChannels by rememberSaveable { mutableStateOf(false) }
+    var showVideos by rememberSaveable { mutableStateOf(false) }
+    var showHidden by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(search.submitted) { search.run(model) }
 
@@ -57,31 +70,47 @@ fun ManageChild(model: AppModel, profile: Profile) {
                 BackButton(back)
                 AvatarImage(profile.avatar, 72.dp)
                 Text(profile.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge)
-                TextButton({ model.go(Screen.EditChild(profile.id)) }) { Text("Edit") }
-                TextButton({ deleting = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                SmallButton("Edit", { model.go(Screen.EditChild(profile.id)) }, icon = Icons.Default.Edit)
+                SmallButton("Delete", { deleting = true }, icon = Icons.Default.Delete, danger = true)
             }
         }
         item { Heading("Add channels and videos") }
         item { SearchField(search) }
         searchResults(model, profile, search)
 
-        item { Heading("Approved channels") }
-        if (profile.channels.isEmpty()) item { Hint("None yet. Search above, or use the heart while browsing YouTube.") }
-        items(profile.channels, key = { "c" + it.id }) { channel ->
-            ChannelRow(channel) { RemoveButton(channel.title) { model.approveChannel(channel, model.childrenWith(channel) - profile.id) } }
+        item { Heading("Playlists") }
+        if (profile.playlists.isEmpty()) item { Hint("Line up approved videos to play one after the other. ${profile.name} taps the playlist to start it.") }
+        items(profile.playlists, key = { "p" + it.id }) { playlist ->
+            val videos = profile.playable(playlist)
+            ItemRow(
+                playlist.name,
+                count(videos.size, "video"),
+                picture = { videos.firstOrNull()?.let { Thumbnail(it, Modifier.width(112.dp).aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp))) } },
+                action = { SmallButton("Edit", { model.go(Screen.EditPlaylist(profile.id, playlist.id)) }, icon = Icons.Default.Edit) },
+            )
         }
-        item { Heading("Approved single videos") }
-        if (profile.videos.isEmpty()) item { Hint("None yet.") }
-        items(profile.videos, key = { "v" + it.id }) { video ->
-            VideoRow(video) { RemoveButton(video.title) { model.approveVideo(video, model.childrenWith(video) - profile.id) } }
-        }
-        if (profile.hiddenVideos.isNotEmpty()) {
-            item { Heading("Never shown") }
-            items(profile.hiddenVideos, key = { "h" + it.id }) { video ->
-                VideoRow(video) { RemoveButton(video.title) { model.hideVideo(video, model.childrenNotSeeing(video) - profile.id) } }
+        item { Button({ model.go(Screen.EditPlaylist(profile.id, null)) }) { Text("Make a playlist") } }
+        item { Box(Modifier.padding(top = 18.dp, bottom = 18.dp)) { Options(model, profile) } }
+
+        section("Approved channels", "${count(profile.channels.size, "channel")} approved", showChannels, { showChannels = !showChannels }) {
+            if (profile.channels.isEmpty()) item { Hint("None yet. Search above, or approve one while browsing YouTube.") }
+            items(profile.channels, key = { "c" + it.id }) { channel ->
+                ChannelRow(channel) { RemoveButton(channel.title) { model.approveChannel(channel, model.childrenWith(channel) - profile.id) } }
             }
         }
-        item { Box(Modifier.padding(top = 18.dp)) { Options(model, profile) } }
+        section("Approved single videos", "${count(profile.videos.size, "video")} approved", showVideos, { showVideos = !showVideos }) {
+            if (profile.videos.isEmpty()) item { Hint("None yet. Search above, or approve one while browsing YouTube.") }
+            items(profile.videos, key = { "v" + it.id }) { video ->
+                VideoRow(video) { RemoveButton(video.title) { model.approveVideo(video, model.childrenWith(video) - profile.id) } }
+            }
+        }
+        if (profile.hiddenVideos.isNotEmpty()) {
+            section("Never shown", "${count(profile.hiddenVideos.size, "video")} hidden", showHidden, { showHidden = !showHidden }) {
+                items(profile.hiddenVideos, key = { "h" + it.id }) { video ->
+                    VideoRow(video) { RemoveButton(video.title) { model.hideVideo(video, model.childrenNotSeeing(video) - profile.id) } }
+                }
+            }
+        }
     }
 
     if (deleting) {
@@ -111,6 +140,10 @@ private fun Options(model: AppModel, profile: Profile) {
         SwitchRow("Mix up the videos every day", "When off, each channel's newest videos come first.", profile.shuffle) { on ->
             edit { it.copy(shuffle = on) }
         }
+        ChoiceRow(
+            "Theme", "${profile.name} can also switch this from their picture.", listOf(null) + ThemeMode.entries, profile.theme,
+            { it?.label ?: "App default" },
+        ) { theme -> edit { it.copy(theme = theme) } }
         ChoiceRow(
             "Daily limit", "Watching time per day.", LIMITS, profile.dailyMinutes,
             { if (it == 0) "No limit" else "$it minutes" },
@@ -212,7 +245,7 @@ private fun LazyListScope.searchResults(model: AppModel, profile: Profile, searc
 
 @Composable
 private fun AddButton(label: String, added: Boolean, onClick: () -> Unit) =
-    if (added) OutlinedButton(onClick) { Text("Added") } else Button(onClick) { Text(label) }
+    if (added) SmallButton("Added", onClick, icon = Icons.Default.Check) else Button(onClick) { Text(label) }
 
 @Composable
 private fun RemoveButton(what: String, onClick: () -> Unit) =
@@ -220,6 +253,32 @@ private fun RemoveButton(what: String, onClick: () -> Unit) =
 
 @Composable
 private fun Heading(text: String) = Text(text, Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleLarge)
+
+/** A heading that shows how many there are, and opens the list when tapped. */
+private fun LazyListScope.section(
+    title: String,
+    summary: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    item(key = title) {
+        Surface(
+            onToggle,
+            Modifier.widthIn(max = 760.dp).fillMaxWidth().semantics { stateDescription = if (open) "Open" else "Closed" },
+            shape = RoundedCornerShape(24.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, Modifier.size(32.dp))
+            }
+        }
+    }
+    if (open) content()
+}
 
 @Composable
 private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)

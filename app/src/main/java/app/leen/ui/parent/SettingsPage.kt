@@ -4,16 +4,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.leen.AppModel
 import app.leen.ParentTab
 import app.leen.Screen
 import app.leen.data.Quality
+import app.leen.data.ThemeMode
+import app.leen.ui.common.SmallButton
+import app.leen.ui.common.isExitGuardPermitted
 import app.leen.engine.StoreExtension
 import kotlinx.coroutines.launch
 
@@ -22,6 +28,8 @@ import kotlinx.coroutines.launch
 fun SettingsPage(model: AppModel) {
     val settings = model.family.settings
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val permitted = isExitGuardPermitted(model.exitGuard)
     val openOptions = { extension: StoreExtension ->
         model.engine.openOptions(extension) {}
         model.go(Screen.Parent(ParentTab.YOUTUBE))
@@ -43,8 +51,25 @@ fun SettingsPage(model: AppModel) {
                 SwitchRow("Skip sponsors", "Jumps over paid promotions inside videos, using SponsorBlock.", settings.skipSponsors) { on ->
                     model.changeSettings { it.copy(skipSponsors = on) }
                 }
+                SwitchRow(
+                    "Fill the whole screen",
+                    "Enlarges videos until there are no black bars. This cuts a little off the edges of the picture.",
+                    settings.fillScreen,
+                ) { on -> model.changeSettings { it.copy(fillScreen = on) } }
+                SwitchRow(
+                    "Swipe for volume and brightness",
+                    "While watching: up or down on the right for volume, on the left for brightness.",
+                    settings.swipeControls,
+                ) { on -> model.changeSettings { it.copy(swipeControls = on) } }
                 ChoiceRow("Picture quality", "Choose a lower one if videos stutter or use too much data.", Quality.entries, settings.quality, { it.label }) { quality ->
                     model.changeSettings { it.copy(quality = quality) }
+                }
+            }
+        }
+        item {
+            Group("Look") {
+                ChoiceRow("Theme", "Each child can have their own instead.", ThemeMode.entries, settings.theme, { it.label }) { theme ->
+                    model.changeSettings { it.copy(theme = theme) }
                 }
             }
         }
@@ -77,12 +102,24 @@ fun SettingsPage(model: AppModel) {
         item {
             Group("Keeping children inside") {
                 SwitchRow(
-                    "Pin the app while a child is using it",
-                    "Home stops working, so small children stay in the app. Android asks you to confirm each time. Holding Back and Home together still gets out.",
-                    settings.lockTablet,
-                ) { on -> model.changeSettings { it.copy(lockTablet = on) } }
+                    "Ask for the PIN to leave the app",
+                    "If a child goes Home, switches apps or keeps pressing Back, the PIN screen appears.",
+                    settings.pinToLeave,
+                ) { on ->
+                    model.changeSettings { it.copy(pinToLeave = on) }
+                    if (on && !model.exitGuard.isPermitted) context.startActivity(model.exitGuard.permissionScreen())
+                }
+                if (settings.pinToLeave && !permitted) {
+                    ActionRow("One more step", "Allow Leen to display over other apps, or Home will still work.", "Allow") {
+                        context.startActivity(model.exitGuard.permissionScreen())
+                    }
+                }
                 ActionRow("Parent PIN", "4 digits.", "Change") { model.go(Screen.CreatePin(firstRun = false)) }
             }
+        }
+        item {
+            val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            Text("Leen $version by KarimCodes", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -104,7 +141,7 @@ internal fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Bo
 
 @Composable
 internal fun ActionRow(title: String, detail: String, action: String, enabled: Boolean = true, onClick: () -> Unit) =
-    OptionRow(title, detail) { OutlinedButton(onClick, enabled = enabled) { Text(action) } }
+    OptionRow(title, detail) { SmallButton(action, onClick, enabled = enabled) }
 
 @Composable
 internal fun <T> ChoiceRow(
@@ -118,7 +155,7 @@ internal fun <T> ChoiceRow(
     var open by remember { mutableStateOf(false) }
     OptionRow(title, detail) {
         Box {
-            OutlinedButton({ open = true }) { Text(label(chosen)) }
+            SmallButton(label(chosen), { open = true }, trailingIcon = Icons.Default.ArrowDropDown)
             DropdownMenu(open, { open = false }) {
                 choices.forEach { choice ->
                     DropdownMenuItem({ Text(label(choice)) }, {
