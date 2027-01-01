@@ -19,12 +19,10 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,7 +168,6 @@ private fun ChosenChannel(channel: Channel, onClear: () -> Unit) = Surface(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
     val feed by remember(profile) { derivedStateOf { model.library.feed(profile) } }
@@ -190,7 +187,7 @@ private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
             }
         }
     }
-    PullToRefreshBox(reloading, reload, Modifier.fillMaxSize()) { when {
+    PullToRefresh(reloading, isAtTop = { !grid.canScrollBackward }, onRefresh = reload) { when {
         videos.isNotEmpty() -> LazyVerticalGrid(
             columns = GridCells.Adaptive(300.dp),
             modifier = Modifier.fillMaxSize(),
