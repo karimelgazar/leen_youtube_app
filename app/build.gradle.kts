@@ -14,8 +14,8 @@ android {
         applicationId = "app.leen"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.6.1"
+        versionCode = 10
+        versionName = "0.7"
     }
 
     buildTypes {
@@ -52,6 +52,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
+
+    // Runs the model that recognizes music.
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
 }
