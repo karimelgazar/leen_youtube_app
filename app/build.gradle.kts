@@ -14,14 +14,13 @@ android {
         applicationId = "app.leen"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.8"
+        versionCode = 12
+        versionName = "0.8.1"
     }
 
     buildTypes {
         release {
-            // Family use only: signed with this computer's debug key so it can
-            // be installed over earlier builds without losing the profiles.
+            // Only a placeholder: tools/sign.sh signs the result with the real key.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
