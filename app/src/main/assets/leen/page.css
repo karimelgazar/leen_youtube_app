@@ -1,0 +1,64 @@
+/* Shorts: every shelf, tile, tab and button that shows or leads to one. */
+html.leen-hide-shorts :is(
+  a[href^="/shorts"],
+  a[href*="youtube.com/shorts"],
+  ytm-reel-shelf-renderer,
+  ytm-shorts-lockup-view-model,
+  ytm-shorts-lockup-view-model-v2,
+  ytm-pivot-bar-item-renderer:has(.pivot-shorts),
+  ytm-rich-section-renderer:has(ytm-shorts-lockup-view-model),
+  ytm-item-section-renderer:has(> lazy-list > ytm-reel-shelf-renderer:only-child),
+  grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+  ytm-video-with-context-renderer:has(a[href^="/shorts"]),
+  ytm-compact-video-renderer:has(a[href^="/shorts"]),
+  ytm-rich-item-renderer:has(a[href^="/shorts"]),
+  ytd-reel-shelf-renderer,
+  ytd-rich-shelf-renderer[is-shorts],
+  ytd-guide-entry-renderer:has(a[title="Shorts"]),
+  .leen-shorts
+) {
+  display: none !important;
+}
+
+/* Child mode: only the picture. The app draws its own controls on top. */
+html.leen-child,
+html.leen-child body {
+  background: #000 !important;
+  overflow: hidden !important;
+}
+html.leen-child body * {
+  visibility: hidden !important;
+}
+html.leen-child #movie_player,
+html.leen-child #movie_player .html5-video-container,
+html.leen-child #movie_player video {
+  visibility: visible !important;
+}
+html.leen-child :is(#player-container-id, #player, .player-container, .player-size, #movie_player) {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  background: #000 !important;
+}
+html.leen-child #movie_player {
+  z-index: 2147483647 !important;
+}
+html.leen-child #movie_player .html5-video-container {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+html.leen-child #movie_player video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+}

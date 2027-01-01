@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "Leen",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "page@app.leen" } },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "*://*.youtube.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "css": ["page.css"],
+      "js": ["page.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

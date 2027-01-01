@@ -1,5 +1,7 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -12,9 +14,19 @@ android {
         applicationId = "app.leen"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-playback-test"
+        versionCode = 2
+        versionName = "0.2"
     }
+
+    buildTypes {
+        release {
+            // Family use only: signed with this computer's debug key so it can
+            // be installed over earlier builds without losing the profiles.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    buildFeatures { compose = true }
 
     // GeckoView is large, so build one APK per CPU type:
     // arm64-v8a for the tablet, x86_64 for the emulator.
@@ -30,4 +42,16 @@ android {
 
 dependencies {
     implementation("org.mozilla.geckoview:geckoview:162.0.20261218144139")
+
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
