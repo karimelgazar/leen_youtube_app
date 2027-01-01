@@ -48,6 +48,9 @@ installed apps keep the old one.
   `ui/common/`; there are no image files except the app icon.
 - **Front door:** `ui/child/ProfilesLayout.kt` decides sizes so that any number of
   children stays clear of the corner drawing; a test covers it.
+- **Side menu:** order, search and the picked feed are plain functions in
+  `library/ChannelList.kt`. Picks live in `AppModel.pickedChannels`, so they outlast a
+  video. `PickedChannels.kt` decides how many fit in the top bar.
 - **Photos:** only the framed square is stored. `AppModel.cleanPhotos` deletes files
   no profile uses, so keep a photo's path in a profile or lose it.
 - **Emoji list:** `assets/emoji.txt`, one `emoji|group|search words` per line, made
