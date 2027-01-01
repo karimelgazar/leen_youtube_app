@@ -1,5 +1,13 @@
 # Changes
 
+## 0.9.0
+
+- Pick several channels in the side menu for a feed of just those. They move to the top of the menu.
+- Search the channels in the side menu by name.
+- The picked channels show above the videos, as many as fit, then "+2" for the others.
+- Picked channels stay picked after a video, and "play next" keeps to them.
+- Hundreds of channels are checked for new videos a few at a time.
+
 ## 0.8.1
 
 The first public release.
