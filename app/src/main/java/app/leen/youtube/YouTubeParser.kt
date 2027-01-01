@@ -57,6 +57,11 @@ internal object YouTubeParser {
         )
     }
 
+    fun smallestSound(root: JsonElement): String? =
+        (root.at("streamingData", "adaptiveFormats") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it.text("mimeType").orEmpty().startsWith("audio/mp4") && it.text("url") != null }
+            .minByOrNull { it.text("bitrate")?.toIntOrNull() ?: Int.MAX_VALUE }?.text("url")
+
     fun browseId(root: JsonElement): String? =
         (root.at("endpoint", "browseEndpoint") as? JsonObject)?.text("browseId")
 

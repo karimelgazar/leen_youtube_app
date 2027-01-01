@@ -41,6 +41,26 @@ class YouTube {
     suspend fun video(id: String): Video? =
         YouTubeParser.playerVideo(call("player") { put("videoId", id) })
 
+    /**
+     * About the first minute of a video's sound in its smallest form, or null if it has none.
+     * YouTube often refuses pieces from further into a video.
+     */
+    suspend fun firstMinute(videoId: String): ByteArray? {
+        val player = call("player", IPHONE) { put("videoId", videoId) }
+        val sound = YouTubeParser.smallestSound(player) ?: return null
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(sound)
+                .header("User-Agent", IPHONE.agent!!)
+                .header("Range", "bytes=0-${MINUTE_BYTES - 1}")
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("YouTube answered ${response.code}")
+                // Never more than asked for, even if the range was ignored.
+                response.body.source().run { request(MINUTE_BYTES); readByteArray(minOf(MINUTE_BYTES, buffer.size)) }
+            }
+        }
+    }
+
     suspend fun channel(url: String): Channel? {
         val id = Regex("/channel/(UC[\\w-]{22})").find(url)?.groupValues?.get(1)
             ?: YouTubeParser.browseId(call("navigation/resolve_url") { put("url", url) })
@@ -51,13 +71,13 @@ class YouTube {
     suspend fun channelById(id: String): Channel? =
         YouTubeParser.channelPage(call("browse") { put("browseId", id) })
 
-    private suspend fun call(endpoint: String, body: JsonObjectBuilder.() -> Unit): JsonElement =
+    private suspend fun call(endpoint: String, client: Client = WEB, body: JsonObjectBuilder.() -> Unit): JsonElement =
         withContext(Dispatchers.IO) {
             val payload = buildJsonObject {
                 putJsonObject("context") {
                     putJsonObject("client") {
-                        put("clientName", "WEB")
-                        put("clientVersion", "2.20261215.01.00")
+                        put("clientName", client.name)
+                        put("clientVersion", client.version)
                         put("hl", "en")
                     }
                 }
@@ -65,6 +85,7 @@ class YouTube {
             }
             val request = Request.Builder()
                 .url("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
+                .apply { client.agent?.let { header("User-Agent", it) } }
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(request).execute().use { response ->
@@ -73,7 +94,14 @@ class YouTube {
             }
         }
 
+    private class Client(val name: String, val version: String, val agent: String? = null)
+
     private companion object {
+        val WEB = Client("WEB", "2.20261215.01.00")
+
+        /** The only kind of client that is given plain links to the sound. */
+        val IPHONE = Client("IOS", "21.02.3", "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)")
+        const val MINUTE_BYTES = 380_000L
         const val ONLY_CHANNELS = "EgIQAg=="
         const val ONLY_VIDEOS = "EgIQAQ=="
     }
