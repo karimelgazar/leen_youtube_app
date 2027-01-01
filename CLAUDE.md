@@ -13,10 +13,11 @@ dependencies point downwards:
 | `ui/child`, `ui/parent`, `ui/onboarding` | Screens, one file each. `ui/common` holds shared pieces. |
 | `ui/Screens.kt`, `Navigation.kt` | Every screen in the app and how they connect |
 | `AppModel.kt` | Connects the parts. Only actions that touch several parts belong here. |
-| `Approval.kt` | The heart button: looks up a link, then asks who it is for |
+| `Approval.kt` | Looks up what a link points at, then asks who it is for |
 | `library/` | Videos of approved channels: fetching, caching, building a child's feed |
 | `engine/` | GeckoView, its extensions, and the two web pages (child, parent) |
 | `youtube/` | Link parsing, search and lists from YouTube's undocumented JSON |
+| `ExitGuard.kt` | Asks for the PIN over other apps when a child leaves |
 | `data/` | The saved model, the rules for changing it, PIN and photos |
 
 `app/src/main/assets/leen/` is our browser extension. `page.js` talks to
@@ -28,7 +29,10 @@ installed apps keep the old one.
 
 - A child only sees videos from `buildFeed`. Never show YouTube's own lists.
 - The child `WebPage` may open only the one video passed to `playOnly`.
-- In `Watch.kt` our layer must stay on top of the web page and take every touch.
+- In `Watch.kt` our layer (`PlayerGestures`) must stay on top of the web page and take every touch.
+- `ExitGuard.kt` covers the screen when a child leaves. A new screen that children
+  can reach must be in `isForChild` in `Navigation.kt`, or leaving it is free.
+- Playlists are shown through `Profile.playable`, so withdrawn videos disappear.
 - A new parent screen must set `needsPin` in `Navigation.kt`.
 
 ## Common changes
@@ -38,12 +42,21 @@ installed apps keep the old one.
   `SettingsPage.kt` or `ManageChild.kt`.
 - **New rule about who sees what:** a plain function in `data/FamilyEdits.kt` or
   `library/Feed.kt`, with a test in `LogicTest.kt`.
+- **Colours and themes:** `ui/Theme.kt`. The sky, logo and switch are drawn in
+  `ui/common/`; there are no image files except the app icon.
+- **Front door:** `ui/child/ProfilesLayout.kt` decides sizes so that any number of
+  children stays clear of the corner drawing; a test covers it.
+- **Photos:** only the framed square is stored. `AppModel.cleanPhotos` deletes files
+  no profile uses, so keep a photo's path in a profile or lose it.
+- **Emoji list:** `assets/emoji.txt`, one `emoji|group|search words` per line, made
+  from Unicode's emoji-test.txt and CLDR names in English and Arabic.
 - **YouTube changed its page:** Shorts or layout is `page.css`; lists and search
   are `youtube/YouTubeParser.kt`.
 
 ## Checks
 
-Run `mise exec -- ./gradlew testDebugUnitTest` for logic. Playback, Shorts and
+Build installable files with `tools/build-release.sh`; plain Gradle output has the
+old signature and will not install over the app. Run `mise exec -- ./gradlew testDebugUnitTest` for logic. Playback, Shorts and
 extensions can only be checked on a device or the `leen_test` emulator; the
 engine logs under the tag `Leen`. Building while the emulator runs can use up
 this computer's memory, so run `./gradlew --stop` before starting it.

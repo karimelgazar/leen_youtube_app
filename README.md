@@ -13,14 +13,13 @@ The tools are managed by [mise](https://mise.jdx.dev); the Android SDK lives in
 ```sh
 mise install
 mise exec -- ./gradlew testDebugUnitTest          # fast checks, no device needed
-mise exec -- ./gradlew assembleRelease
-mise exec -- adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
+tools/build-release.sh                            # builds, tests and signs
+adb install -r app/build/outputs/signed/leen-arm64-v8a.apk
 ```
 
-Release builds are signed with this computer's debug key
-(`~/.android/debug.keystore`). Keep a copy of that file: a build signed with a
-different key cannot update the installed app, and removing the app deletes the
-profiles.
+Releases are signed as KarimCodes with the files in `~/.android/karimcodes/`,
+together with the older `~/.android/debug.keystore`. Back up all of them: without
+them no update can be installed over the app, and removing it deletes the profiles.
 
 ## How it works
 
@@ -30,6 +29,9 @@ profiles.
   uBlock Origin and SponsorBlock. Our small extension strips the page down to
   the picture, and the app draws its own controls over it.
 - Parent mode shows all of YouTube in the same engine, behind a PIN.
+- When a child leaves the app, it covers the screen and asks for the PIN. Android
+  needs the "Display over other apps" permission for that; parent mode asks for it.
+- Parents line up approved videos into playlists. Children only see the result.
 - Everything is stored on the tablet. There is no server.
 
 See [CLAUDE.md](CLAUDE.md) for the code structure and the rules to keep.
