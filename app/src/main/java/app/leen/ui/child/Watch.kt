@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -22,10 +21,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.leen.AppModel
 import app.leen.Screen
@@ -36,6 +37,7 @@ import app.leen.engine.Playback
 import app.leen.ui.LeenColors
 import app.leen.ui.common.BrowserView
 import app.leen.ui.common.Thumbnail
+import app.leen.youtube.formatTime
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
@@ -47,7 +49,7 @@ private const val CONTROLS_MS = 3_500L
  * that takes every touch, so a child can never reach YouTube's buttons.
  */
 @Composable
-fun Watch(model: AppModel, profile: Profile, video: Video) {
+fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) {
     val page = model.engine.childPage
     val settings = model.family.settings
     val playback = page.playback
@@ -55,6 +57,22 @@ fun Watch(model: AppModel, profile: Profile, video: Video) {
     var problem by remember(video.id) { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
     val leave = { model.go(Screen.Child(profile.id)) }
+
+    // Where the last jump went. The page needs a moment to report it, and quick taps add up.
+    var jumpedTo by remember(video.id) { mutableStateOf<Float?>(null) }
+    var jumps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(jumps) {
+        delay(1_200)
+        jumpedTo = null
+    }
+    fun jump(seconds: Int) {
+        val now = page.playback ?: return
+        if (!started || now.duration <= 0) return
+        val to = ((jumpedTo ?: now.time) + seconds).coerceIn(0f, (now.duration - 1).coerceAtLeast(0f))
+        jumpedTo = to
+        jumps++
+        page.seekTo(to)
+    }
 
     BackHandler(onBack = leave)
     LaunchedEffect(page.loadFailed) { if (page.loadFailed && !started) problem = true }
@@ -80,9 +98,14 @@ fun Watch(model: AppModel, profile: Profile, video: Video) {
             // YouTube moved on to something nobody approved.
             started && !now.ad && now.videoId.isNotEmpty() && now.videoId != video.id -> leave()
             started && now.ended -> {
-                val feed = model.library.feed(profile)
-                val next = feed.getOrNull(feed.indexOfFirst { it.id == video.id } + 1)
-                if (profile.playNext && next != null) model.go(Screen.Watch(profile.id, next)) else leave()
+                val playlist = profile.playlists.firstOrNull { it.id == playlistId }
+                val queue = when {
+                    playlist != null -> profile.playable(playlist)
+                    profile.playNext -> model.library.feed(profile)
+                    else -> emptyList()
+                }
+                val next = queue.getOrNull(queue.indexOfFirst { it.id == video.id } + 1)
+                if (next != null && next.id != video.id) model.go(Screen.Watch(profile.id, next, playlistId)) else leave()
             }
             !started && now.problem.isNotEmpty() -> problem = true
         }
@@ -91,29 +114,26 @@ fun Watch(model: AppModel, profile: Profile, video: Video) {
     // The child's home then says that it is done for today.
     val timeIsUp = profile.secondsLeft(LocalDate.now().toString()) == 0
     LaunchedEffect(timeIsUp) { if (timeIsUp) leave() }
-    LaunchedEffect(controls, playback?.paused) {
+    LaunchedEffect(controls, playback?.paused, jumps) {
         if (controls && playback?.paused == false) {
             delay(CONTROLS_MS)
             controls = false
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Time runs left to right, also when the tablet is in Arabic.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().background(Color.Black)) {
         BrowserView(page, Modifier.fillMaxSize())
         val hidden = !started || problem || (playback?.ad == true && settings.blockAds)
         if (hidden) Cover(video, problem)
         // Takes every touch before it can reach the web page.
-        Box(
-            Modifier.fillMaxSize().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { controls = !controls }
-        )
+        PlayerGestures(settings.swipeControls, onTap = { controls = !controls }, onJump = ::jump)
         AnimatedVisibility(controls && !hidden && playback != null, enter = fadeIn(), exit = fadeOut()) {
             if (playback != null) {
                 Controls(
-                    playback = playback,
+                    playback = playback.copy(time = jumpedTo ?: playback.time),
                     onToggle = { if (playback.paused) page.play() else page.pause() },
+                    onJump = ::jump,
                     onSeek = page::seekTo,
                 )
             }
@@ -123,7 +143,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(38.dp), tint = Color.White)
             }
         }
-    }
+    } }
 }
 
 /** Adds watched seconds to the profile: now and then, and exactly when the daily limit is reached. */
@@ -156,38 +176,68 @@ private fun Cover(video: Video, problem: Boolean) {
                 Text("Go back and pick another video.", style = MaterialTheme.typography.headlineSmall, color = Color.White)
             }
         } else {
-            CircularProgressIndicator(Modifier.size(88.dp), color = LeenColors.Sun, strokeWidth = 9.dp)
+            CircularProgressIndicator(Modifier.size(88.dp), color = LeenColors.Star, strokeWidth = 9.dp)
         }
     }
 }
 
 @Composable
-private fun Controls(playback: Playback, onToggle: () -> Unit, onSeek: (Float) -> Unit) {
+private fun Controls(playback: Playback, onToggle: () -> Unit, onJump: (Int) -> Unit, onSeek: (Float) -> Unit) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
-        RoundButton(if (playback.paused) "Play" else "Pause", onToggle, 136.dp, Modifier.align(Alignment.Center)) {
-            if (playback.paused) Icon(Icons.Default.PlayArrow, null, Modifier.size(92.dp), tint = Color.White)
-            else PauseBars()
+        Row(
+            Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(64.dp),
+        ) {
+            JumpButton(forward = false, onJump)
+            RoundButton(if (playback.paused) "Play" else "Pause", onToggle, 136.dp) {
+                if (playback.paused) Icon(Icons.Default.PlayArrow, null, Modifier.size(92.dp), tint = Color.White)
+                else PauseBars()
+            }
+            JumpButton(forward = true, onJump)
         }
         if (playback.duration > 0) {
-            Slider(
-                value = (dragged ?: playback.time).coerceIn(0f, playback.duration),
-                onValueChange = { dragged = it },
-                onValueChangeFinished = {
-                    dragged?.let(onSeek)
-                    dragged = null
-                },
-                valueRange = 0f..playback.duration,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 48.dp, vertical = 28.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = LeenColors.Sun,
-                    activeTrackColor = LeenColors.Sun,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.4f),
-                ),
-            )
+            val time = (dragged ?: playback.time).coerceIn(0f, playback.duration)
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 40.dp, vertical = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                TimeText(time)
+                Slider(
+                    value = time,
+                    onValueChange = { dragged = it },
+                    onValueChangeFinished = {
+                        dragged?.let(onSeek)
+                        dragged = null
+                    },
+                    valueRange = 0f..playback.duration,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = LeenColors.Star,
+                        activeTrackColor = LeenColors.Star,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.4f),
+                    ),
+                )
+                TimeText(playback.duration)
+            }
         }
     }
 }
+
+@Composable
+private fun JumpButton(forward: Boolean, onJump: (Int) -> Unit) = RoundButton(
+    if (forward) "Forward $JUMP_SECONDS seconds" else "Back $JUMP_SECONDS seconds",
+    { onJump(if (forward) JUMP_SECONDS else -JUMP_SECONDS) },
+    112.dp,
+) {
+    JumpIcon(if (forward) JUMP_SECONDS else -JUMP_SECONDS, 78.dp)
+}
+
+@Composable
+private fun TimeText(seconds: Float) =
+    Text(formatTime(seconds.toInt()), style = MaterialTheme.typography.headlineSmall, color = Color.White)
 
 @Composable
 private fun RoundButton(
@@ -197,7 +247,7 @@ private fun RoundButton(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) = Box(
-    modifier.size(size).clip(CircleShape).background(LeenColors.Dusk.copy(alpha = 0.8f))
+    modifier.size(size).clip(CircleShape).background(LeenColors.Night.copy(alpha = 0.8f))
         .clickable(onClick = onClick).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
     content = content,
