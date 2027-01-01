@@ -11,9 +11,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
@@ -36,16 +37,12 @@ import androidx.compose.ui.unit.dp
 import app.leen.AppModel
 import app.leen.Screen
 import app.leen.data.Channel
-import app.leen.data.Playlist
 import app.leen.data.Profile
 import app.leen.data.ThemeMode
-import app.leen.data.Video
 import app.leen.ui.LeenColors
 import app.leen.ui.common.AvatarImage
 import app.leen.ui.common.ChannelImage
-import app.leen.ui.common.PictureLabel
 import app.leen.ui.common.ThemeRevealBox
-import app.leen.ui.common.Thumbnail
 import app.leen.ui.common.VideoPicture
 import app.leen.ui.common.rememberThemeReveal
 import java.time.LocalDate
@@ -67,6 +64,10 @@ fun ChildHome(model: AppModel, profile: Profile) {
     if (chosen != null) BackHandler { chosen = null }
     var sidebarOpen by remember { mutableStateOf(false) }
     var bubbleOpen by remember { mutableStateOf(false) }
+    var playlistsOpen by remember { mutableStateOf(false) }
+    val playlists = remember(profile) {
+        profile.playlists.map { it to profile.playable(it) }.filter { it.second.isNotEmpty() }
+    }
     var avatarAt by remember { mutableStateOf(Rect.Zero) }
     val reveal = rememberThemeReveal()
     val scope = rememberCoroutineScope()
@@ -78,9 +79,9 @@ fun ChildHome(model: AppModel, profile: Profile) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                ChannelsButton { sidebarOpen = true }
-                chosen?.let { ChosenChannel(it) { chosen = null } }
-                Spacer(Modifier.weight(1f))
+                BarButton("Channels", Icons.Default.Menu) { sidebarOpen = true }
+                Box(Modifier.weight(1f)) { chosen?.let { ChosenChannel(it) { chosen = null } } }
+                if (playlists.isNotEmpty()) BarButton("Playlists", Icons.AutoMirrored.Filled.List) { playlistsOpen = true }
                 AvatarImage(
                     profile.avatar,
                     68.dp,
@@ -102,6 +103,12 @@ fun ChildHome(model: AppModel, profile: Profile) {
             },
             onClose = { sidebarOpen = false },
         )
+        PlaylistMenu(
+            open = playlistsOpen,
+            playlists = playlists,
+            onPlay = { playlist, first -> model.go(Screen.Watch(profile.id, first, playlist.id)) },
+            onClose = { playlistsOpen = false },
+        )
         ProfileBubble(
             open = bubbleOpen,
             profile = profile,
@@ -120,14 +127,14 @@ fun ChildHome(model: AppModel, profile: Profile) {
 }
 
 @Composable
-private fun ChannelsButton(onClick: () -> Unit) = Surface(onClick, shape = CircleShape) {
+private fun BarButton(text: String, icon: ImageVector, onClick: () -> Unit) = Surface(onClick, shape = CircleShape) {
     Row(
         Modifier.padding(start = 18.dp, end = 24.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.Default.Menu, null, Modifier.size(30.dp))
-        Text("Channels", style = MaterialTheme.typography.titleLarge)
+        Icon(icon, null, Modifier.size(30.dp))
+        Text(text, maxLines = 1, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -146,7 +153,7 @@ private fun ChosenChannel(channel: Channel, onClear: () -> Unit) = Surface(
         ChannelImage(channel, 44.dp)
         Text(
             channel.title,
-            Modifier.widthIn(max = 320.dp),
+            Modifier.weight(1f, fill = false).widthIn(max = 320.dp),
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -159,20 +166,13 @@ private fun ChosenChannel(channel: Channel, onClear: () -> Unit) = Surface(
 private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
     val feed by remember(profile) { derivedStateOf { model.library.feed(profile) } }
     val videos = remember(feed, chosen) { if (chosen == null) feed else feed.filter { it.channelId == chosen.id } }
-    val playlists = remember(profile, chosen) {
-        if (chosen != null) emptyList()
-        else profile.playlists.map { it to profile.playable(it) }.filter { it.second.isNotEmpty() }
-    }
     when {
-        videos.isNotEmpty() || playlists.isNotEmpty() -> LazyVerticalGrid(
+        videos.isNotEmpty() -> LazyVerticalGrid(
             columns = GridCells.Adaptive(300.dp),
             contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            items(playlists, key = { "p" + it.first.id }, contentType = { "playlist" }) { (playlist, playable) ->
-                PlaylistTile(playlist, playable) { model.go(Screen.Watch(profile.id, playable.first(), playlist.id)) }
-            }
             items(videos, key = { it.id }, contentType = { "video" }) { video ->
                 Tile(video.title, { model.go(Screen.Watch(profile.id, video)) }) {
                     VideoPicture(video, Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(tileShape))
@@ -182,24 +182,6 @@ private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
         model.library.refreshing -> Message { CircularProgressIndicator(Modifier.size(64.dp)) }
         model.library.refreshFailed -> Message { Words("No internet", "Check the Wi-Fi, then open this profile again.") }
         else -> Message { Words("No videos yet", "A parent can add some from parent mode.") }
-    }
-}
-
-/** Looks like a small stack of pictures, so it reads as more than one video. */
-@Composable
-private fun PlaylistTile(playlist: Playlist, videos: List<Video>, onClick: () -> Unit) = Tile(playlist.name, onClick) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f)) {
-        val stack = MaterialTheme.colorScheme.primary
-        Box(Modifier.fillMaxSize().padding(horizontal = 30.dp).clip(tileShape).background(stack.copy(alpha = 0.4f)))
-        Box(Modifier.fillMaxSize().padding(start = 15.dp, end = 15.dp, top = 7.dp).clip(tileShape).background(stack.copy(alpha = 0.7f)))
-        Box(Modifier.fillMaxSize().padding(top = 14.dp).clip(tileShape)) {
-            Thumbnail(videos.first(), Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(LeenColors.Grape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.PlayArrow, null, Modifier.size(48.dp), tint = Color.White) }
-            PictureLabel(if (videos.size == 1) "1 video" else "${videos.size} videos", Modifier.align(Alignment.BottomEnd))
-        }
     }
 }
 
