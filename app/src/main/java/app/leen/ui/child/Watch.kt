@@ -41,6 +41,7 @@ import app.leen.data.Profile
 import app.leen.data.Video
 import app.leen.engine.EngineStatus
 import app.leen.engine.Playback
+import app.leen.library.onlyFrom
 import app.leen.ui.LeenColors
 import app.leen.ui.common.BrowserView
 import app.leen.ui.common.Thumbnail
@@ -144,7 +145,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
                 val playlist = profile.playlists.firstOrNull { it.id == playlistId }
                 val queue = when {
                     playlist != null -> profile.playable(playlist)
-                    profile.playNext -> model.library.feed(profile)
+                    profile.playNext -> model.library.feed(profile).onlyFrom(model.pickedChannels)
                     else -> emptyList()
                 }
                 val next = queue.getOrNull(queue.indexOfFirst { it.id == video.id } + 1)

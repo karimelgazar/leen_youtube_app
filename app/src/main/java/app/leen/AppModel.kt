@@ -76,6 +76,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     )
         private set
 
+    /** Ids of the channels picked in the side menu. Kept while videos play, until a profile is opened again. */
+    var pickedChannels by mutableStateOf(emptyList<String>())
+
     private var sharedText: String? = null
     private var leftAt = 0L
     private var mayLeave = false
@@ -133,6 +136,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun openChild(profile: Profile) {
         library.heard = music.results()
+        pickedChannels = emptyList()
         go(Screen.Child(profile.id))
     }
 
