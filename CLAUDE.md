@@ -19,6 +19,7 @@ dependencies point downwards:
 | `engine/` | GeckoView, its extensions, and the two web pages (child, parent) |
 | `youtube/` | Link parsing, search and lists from YouTube's undocumented JSON |
 | `ExitGuard.kt` | Asks for the PIN over other apps when a child leaves |
+| `DownloadApp.kt` | Opens a downloader's window over the video |
 | `data/` | The saved model, the rules for changing it, PIN and photos |
 
 `app/src/main/assets/leen/` is our browser extension. `page.js` talks to
@@ -55,6 +56,8 @@ installed apps keep the old one.
   them, with a real title in `MusicTitlesTest.kt`. The sound comes from
   `YouTube.firstMinute`; if YouTube changes, only that part stops and titles still work.
   Results are kept in `music.json`. `adb logcat -s Leen` shows every score.
+- **Another download app:** a line in `Downloader` in `data/Model.kt` and its package
+  under `queries` in the manifest.
 - **YouTube changed its page:** Shorts or layout is `page.css`; lists and search
   are `youtube/YouTubeParser.kt`.
 
