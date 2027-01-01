@@ -46,20 +46,33 @@ import kotlinx.coroutines.launch
 const val JUMP_SECONDS = 10
 const val JUMP_NOTICE_MS = 900L
 
+/** The part of the screen's height a finger must go down to close the video. */
+private const val CLOSING_PULL = 0.22f
+
 private enum class Level { VOLUME, BRIGHTNESS }
 
 /**
  * Takes every touch over the video, with YouTube's gestures: tap for the buttons,
- * double-tap a side to jump, and swipe up or down for brightness (left) and
- * volume (right).
+ * double-tap a side to jump, and swipe up or down for brightness (left third) and
+ * volume (right third). Swiping down the middle third pulls the video away:
+ * [onPull] gets how far, from 0 to 1, and [onPullEnd] whether that was far enough.
  */
 @Composable
-fun PlayerGestures(canSwipe: Boolean, jumped: Int, onTap: () -> Unit, onJump: (Int) -> Unit) {
+fun PlayerGestures(
+    canSwipe: Boolean,
+    jumped: Int,
+    onTap: () -> Unit,
+    onJump: (Int) -> Unit,
+    onPull: (Float) -> Unit,
+    onPullEnd: (close: Boolean) -> Unit,
+) {
     val volume = rememberVolume()
     val brightness = rememberBrightness()
     val scope = rememberCoroutineScope()
     val tap by rememberUpdatedState(onTap)
     val jump by rememberUpdatedState(onJump)
+    val pull by rememberUpdatedState(onPull)
+    val pullEnd by rememberUpdatedState(onPullEnd)
     val jumping by rememberUpdatedState(jumped != 0)
     var level by remember { mutableStateOf<Level?>(null) }
     var dragging by remember { mutableStateOf(false) }
@@ -75,10 +88,13 @@ fun PlayerGestures(canSwipe: Boolean, jumped: Int, onTap: () -> Unit, onJump: (I
                 down.consume()
                 // Swipes from the very edge belong to Android, such as the one for Home.
                 val edge = 40.dp.toPx()
-                val mayDrag = canSwipe && down.position.y in edge..size.height - edge
-                val which = if (down.position.x < size.width / 2) Level.BRIGHTNESS else Level.VOLUME
-                val control = if (which == Level.VOLUME) volume else brightness
+                val mayDrag = down.position.y in edge..size.height - edge
+                // -1 is the left third, 0 the middle and 1 the right.
+                val side = (down.position.x * 3 / size.width).toInt().coerceIn(0, 2) - 1
+                val control = if (side > 0) volume else brightness
                 var moved = false
+                var pulling = false
+                var pulled = 0f
                 var from = 0f
                 var fromY = 0f
                 while (true) {
@@ -88,24 +104,26 @@ fun PlayerGestures(canSwipe: Boolean, jumped: Int, onTap: () -> Unit, onJump: (I
                     val dy = change.position.y - down.position.y
                     if (!moved && maxOf(abs(dx), abs(dy)) > viewConfiguration.touchSlop) {
                         moved = true
-                        if (mayDrag && abs(dy) > abs(dx)) {
+                        fromY = change.position.y
+                        if (!mayDrag || abs(dy) <= abs(dx)) Unit
+                        else if (side == 0) pulling = dy > 0
+                        else if (canSwipe) {
                             from = control.read()
-                            fromY = change.position.y
-                            level = which
+                            level = if (side > 0) Level.VOLUME else Level.BRIGHTNESS
                             dragging = true
                         }
+                    }
+                    if (pulling) {
+                        pulled = ((change.position.y - fromY) / size.height).coerceIn(0f, 1f)
+                        pull(pulled)
                     }
                     if (dragging) control.set((from + (fromY - change.position.y) / (size.height * 0.7f)).coerceIn(0f, 1f))
                     if (!change.pressed) break
                 }
                 dragging = false
+                if (pulling) pullEnd(pulled > CLOSING_PULL)
                 if (moved) return@awaitEachGesture
 
-                val side = when {
-                    down.position.x < size.width * 0.35f -> -1
-                    down.position.x > size.width * 0.65f -> 1
-                    else -> 0
-                }
                 val now = System.currentTimeMillis()
                 // After a double tap, every further tap jumps again.
                 val wait = if (jumping) JUMP_NOTICE_MS else viewConfiguration.doubleTapTimeoutMillis

@@ -2,6 +2,8 @@ package app.leen.ui.child
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -21,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,7 +42,10 @@ import app.leen.ui.common.BrowserView
 import app.leen.ui.common.Thumbnail
 import app.leen.youtube.formatTime
 import java.time.LocalDate
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val START_TIMEOUT_MS = 30_000L
 private const val SWAP_TIMEOUT_MS = 6_000L
@@ -78,6 +84,21 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
         jumps++
         jumped = (if (jumped * seconds > 0) jumped else 0) + seconds
         page.seekTo(to)
+    }
+
+    // How far a swipe has pulled the picture down, from 0 to 1. Let go early, it slides back.
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    var slide by remember { mutableStateOf<Job?>(null) }
+    fun endPull(close: Boolean) {
+        slide = scope.launch {
+            animate(pulled, if (close) 1f else 0f, animationSpec = tween(200)) { value, _ -> pulled = value }
+            if (close) leave()
+        }
+    }
+    val withPull = Modifier.fillMaxSize().layout { content, limits ->
+        val placed = content.measure(limits)
+        layout(placed.width, placed.height) { placed.place(0, (placed.height * pulled).roundToInt()) }
     }
 
     BackHandler(onBack = leave)
@@ -140,11 +161,22 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
 
     // Time runs left to right, also when the tablet is in Arabic.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().background(Color.Black)) {
-        BrowserView(page, Modifier.fillMaxSize())
+        BrowserView(page, withPull)
         val hidden = !started || problem || (playback?.ad == true && settings.blockAds)
-        if (hidden) Cover(video, problem)
+        if (hidden) Cover(video, problem, withPull)
         // Takes every touch before it can reach the web page.
-        PlayerGestures(settings.swipeControls, jumped, onTap = { controls = !controls }, onJump = ::jump)
+        PlayerGestures(
+            settings.swipeControls,
+            jumped,
+            onTap = { controls = !controls },
+            onJump = ::jump,
+            onPull = {
+                slide?.cancel()
+                controls = false
+                pulled = it
+            },
+            onPullEnd = ::endPull,
+        )
         AnimatedVisibility(controls && !hidden && playback != null, enter = fadeIn(), exit = fadeOut()) {
             if (playback != null) {
                 Controls(
@@ -184,8 +216,8 @@ private fun CountWatchingTime(model: AppModel, profile: Profile, isPlaying: Bool
 }
 
 @Composable
-private fun Cover(video: Video, problem: Boolean) {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+private fun Cover(video: Video, problem: Boolean, modifier: Modifier) {
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         Thumbnail(video, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (problem) 0.75f else 0.35f)))
         if (problem) {
