@@ -14,6 +14,7 @@ import app.leen.data.Photos
 import app.leen.data.Profile
 import app.leen.data.Settings
 import app.leen.data.Store
+import app.leen.data.ThemeMode
 import app.leen.data.Video
 import app.leen.data.withChannelDetails
 import app.leen.data.withChannelFor
@@ -57,6 +58,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope,
     )
     val approval = Approval(youTube, viewModelScope)
+    val exitGuard = ExitGuard(app)
 
     var screen by mutableStateOf(
         when {
@@ -69,6 +71,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var sharedText: String? = null
     private var leftAt = 0L
+    private var mayLeave = false
 
     init {
         listOf(engine.childPage, engine.parentPage).forEach { page ->
@@ -93,8 +96,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun receiveShare(text: String) {
         if (!lock.isSet) return
         sharedText = text
-        go(Screen.EnterPin)
+        go(Screen.EnterPin())
     }
+
+    /** The theme for what is on screen now: a child's own choice, or the default. */
+    val theme: ThemeMode
+        get() {
+            val childId = when (val now = screen) {
+                is Screen.Child -> now.id
+                is Screen.Watch -> now.childId
+                else -> null
+            }
+            return childId?.let(family::profile)?.theme ?: family.settings.theme
+        }
 
     fun changeSettings(change: (Settings) -> Settings) {
         family.edit { it.copy(settings = change(it.settings)) }
@@ -128,8 +142,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun saveProfile(profile: Profile) {
         family.edit { it.withProfile(profile) }
+        cleanPhotos()
         refresh(profile.channels)
     }
+
+    /** Deletes photos no child uses any more. */
+    fun cleanPhotos() = photos.keepOnly(family.profiles.mapNotNullTo(mutableSetOf()) { it.avatar.photo })
 
     fun approveVideo(video: Video, children: Set<String>) = family.edit { it.withVideoFor(video, children) }
 
@@ -140,15 +158,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteProfile(id: String) {
-        val photo = family.profile(id)?.avatar?.photo
         family.deleteProfile(id)
-        // A cloned profile may still use the same photo.
-        if (photo != null && family.profiles.none { it.avatar.photo == photo }) photos.delete(photo)
+        cleanPhotos()
+    }
+
+    /** True while someone who has not entered the PIN is using the app and the parent wants it guarded. */
+    val guardsExit get() = family.settings.pinToLeave && screen.isForChild && !mayLeave
+
+    /** The PIN was entered to leave, so the next exit is fine. */
+    fun allowLeaving() {
+        mayLeave = true
+        go(Screen.Profiles)
     }
 
     fun onLeave() {
         leftAt = System.currentTimeMillis()
         engine.childPage.pause()
+    }
+
+    fun onBackInFront() {
+        mayLeave = false
+        exitGuard.hide()
     }
 
     /** Parent mode locks itself after a short absence, long enough to fetch a sign-in code. */

@@ -1,6 +1,7 @@
 package app.leen.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -16,11 +17,13 @@ import app.leen.ui.child.ChildHome
 import app.leen.ui.child.Profiles
 import app.leen.ui.child.Watch
 import app.leen.ui.common.PinPad
+import app.leen.ui.common.PinToLeave
 import app.leen.ui.onboarding.CreatePin
 import app.leen.ui.onboarding.OfferSignIn
 import app.leen.ui.onboarding.Welcome
 import app.leen.ui.parent.ApprovalDialog
 import app.leen.ui.parent.EditChild
+import app.leen.ui.parent.EditPlaylist
 import app.leen.ui.parent.ManageChild
 import app.leen.ui.parent.Parent
 import app.leen.ui.parent.SignIn
@@ -58,15 +61,26 @@ fun LeenScreens(model: AppModel) {
             EditChild(model, screen, onDone = { id -> model.go(Screen.ManageChild(id)) }, onCancel = back)
         }
 
-        Screen.Profiles -> Profiles(
-            profiles = model.family.profiles,
-            onChoose = { model.go(Screen.Child(it.id)) },
-            onSettings = { model.go(Screen.EnterPin) },
-        )
+        Screen.Profiles -> {
+            BackHandler(model.guardsExit) { model.go(Screen.EnterPin(toLeave = true)) }
+            Profiles(
+                profiles = model.family.profiles,
+                onChoose = { model.go(Screen.Child(it.id)) },
+                onSettings = { model.go(Screen.EnterPin()) },
+            )
+        }
 
-        Screen.EnterPin -> {
+        is Screen.EnterPin -> {
+            val activity = LocalActivity.current
             BackHandler { model.go(Screen.Profiles) }
-            PinPad(
+            if (screen.toLeave) PinToLeave(
+                model.lock,
+                onUnlocked = {
+                    model.allowLeaving()
+                    activity?.moveTaskToBack(true)
+                },
+                onStay = { model.go(Screen.Profiles) },
+            ) else PinPad(
                 title = "Parents only",
                 help = "Enter your PIN to open parent mode.",
                 lockedUntil = model.lock.lockedUntil,
@@ -81,11 +95,15 @@ fun LeenScreens(model: AppModel) {
 
         is Screen.Child -> model.family.profile(screen.id)?.let { ChildHome(model, it) }
 
-        is Screen.Watch -> model.family.profile(screen.childId)?.let { Watch(model, it, screen.video) }
+        is Screen.Watch -> model.family.profile(screen.childId)?.let { Watch(model, it, screen.video, screen.playlistId) }
 
         is Screen.Parent -> ParentPage { Parent(model, screen.tab) }
 
         is Screen.ManageChild -> ParentPage { model.family.profile(screen.id)?.let { ManageChild(model, it) } }
+
+        is Screen.EditPlaylist -> ParentPage {
+            model.family.profile(screen.childId)?.let { EditPlaylist(model, it, screen.playlistId) }
+        }
     }
     model.approval.request?.let { ApprovalDialog(model, it) }
 }
