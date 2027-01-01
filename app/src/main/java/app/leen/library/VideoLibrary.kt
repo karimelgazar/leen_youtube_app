@@ -20,6 +20,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -32,6 +34,8 @@ class VideoLibrary(
     private val scope: CoroutineScope,
 ) {
     private val cache = mutableStateMapOf<String, CachedVideos>().apply { putAll(store.load()) }
+    /** A child with hundreds of channels must not ask YouTube for all of them at once. */
+    private val connections = Semaphore(8)
     private val inProgress = mutableStateMapOf<String, Unit>()
 
     /** How often each child asked for a new mix since the app started. */
@@ -70,7 +74,7 @@ class VideoLibrary(
         val due = profile.channels.filter { now - (cache[it.id]?.fetchedAt ?: 0) > MIN_AGE_MS }
         val found = due.map { channel ->
             async {
-                channel.id to runCatching { youTube.channelVideos(channel, withShorts) }
+                channel.id to runCatching { fetch(channel, withShorts) }
                     .onFailure { Log.w("Leen", "Could not refresh a channel", it) }.getOrNull()
             }
         }.awaitAll()
@@ -102,7 +106,7 @@ class VideoLibrary(
         scope.launch {
             val results = due.map { channel ->
                 async {
-                    runCatching { youTube.channelVideos(channel, withShorts) }
+                    runCatching { fetch(channel, withShorts) }
                         .onSuccess { cache[channel.id] = CachedVideos(now, withShorts, it) }
                         .onFailure { Log.w("Leen", "Could not refresh a channel", it) }
                         .also { inProgress.remove(channel.id) }
@@ -112,6 +116,9 @@ class VideoLibrary(
             store.save(cache.toMap())
         }
     }
+
+    private suspend fun fetch(channel: Channel, withShorts: Boolean) =
+        connections.withPermit { youTube.channelVideos(channel, withShorts) }
 
     private companion object {
         const val MIN_AGE_MS = 60 * 1000L
