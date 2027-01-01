@@ -24,6 +24,7 @@ import app.leen.data.withVideoHiddenFor
 import app.leen.engine.EngineStatus
 import app.leen.library.CachedVideos
 import app.leen.library.VideoLibrary
+import app.leen.music.MusicFinder
 import app.leen.youtube.YouTube
 import java.io.File
 import java.time.LocalDate
@@ -56,6 +57,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             saving,
         ),
         viewModelScope,
+    )
+    val music = MusicFinder(
+        app,
+        youTube,
+        Store(File(app.filesDir, "music.json"), MapSerializer(String.serializer(), Float.serializer()), emptyMap(), saving),
     )
     val approval = Approval(youTube, viewModelScope)
     val exitGuard = ExitGuard(app)
@@ -119,7 +125,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         library.refresh(channels, withShorts = !family.settings.hideShorts, force)
 
     /** A child pulled the page down: new uploads and a new mix. */
-    suspend fun reload(profile: Profile) = library.reload(profile, withShorts = !family.settings.hideShorts)
+    suspend fun reload(profile: Profile) {
+        library.heard = music.results()
+        library.reload(profile, withShorts = !family.settings.hideShorts)
+    }
+
+    fun openChild(profile: Profile) {
+        library.heard = music.results()
+        go(Screen.Child(profile.id))
+    }
+
+    /** Videos that only listening can tell about, the ones a child sees first in front. */
+    fun videosToHear(profile: Profile): List<Video> =
+        if (!profile.preferNoMusic || !profile.listenForMusic) emptyList()
+        else library.feed(profile).filterNot(library::titleSaysNoMusic)
+
+    /** Runs while the app is open. Takes its time while a video plays. */
+    suspend fun listenForMusic() = music.listen(
+        next = { family.profiles.firstNotNullOfOrNull { child -> videosToHear(child).firstOrNull { !music.isChecked(it) } } },
+        pause = { if (screen is Screen.Watch) 15_000 else 1_500 },
+    )
 
     fun approveChannel(channel: Channel, children: Set<String>) {
         family.edit { it.withChannelFor(channel, children) }

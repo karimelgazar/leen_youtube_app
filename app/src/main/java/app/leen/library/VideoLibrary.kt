@@ -9,8 +9,11 @@ import app.leen.data.Channel
 import app.leen.data.Profile
 import app.leen.data.Store
 import app.leen.data.Video
+import app.leen.music.Heard
+import app.leen.music.saysNoMusic
 import app.leen.youtube.YouTube
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,6 +40,10 @@ class VideoLibrary(
     /** Videos found by the last [reload], shown first. */
     private var new by mutableStateOf(emptySet<String>())
 
+    /** What listening found so far. Set between visits, so that videos never move under a child's finger. */
+    var heard by mutableStateOf(emptyMap<String, Heard>())
+    private val titleResults = ConcurrentHashMap<String, Boolean>()
+
     val refreshing get() = inProgress.isNotEmpty()
     var refreshFailed by mutableStateOf(false)
         private set
@@ -48,7 +55,13 @@ class VideoLibrary(
         profile.channels.associate { it.id to videosOf(it) },
         seed = LocalDate.now().toEpochDay() + 1_000_003L * (mixes[profile.id] ?: 0),
         new = new,
+        musicRank = { video ->
+            if (!profile.preferNoMusic) 0
+            else musicRank(titleSaysNoMusic(video), if (profile.listenForMusic) heard[video.id] else null)
+        },
     )
+
+    fun titleSaysNoMusic(video: Video) = titleResults.getOrPut(video.title) { saysNoMusic(video.title) }
 
     /** Looks for new uploads, then mixes this child's videos again, all in one step. Also mixes offline. */
     suspend fun reload(profile: Profile, withShorts: Boolean) = coroutineScope {

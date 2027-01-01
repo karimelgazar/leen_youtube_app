@@ -65,7 +65,7 @@ fun LeenScreens(model: AppModel) {
             BackHandler(model.guardsExit) { model.go(Screen.EnterPin(toLeave = true)) }
             Profiles(
                 profiles = model.family.profiles,
-                onChoose = { model.go(Screen.Child(it.id)) },
+                onChoose = model::openChild,
                 onSettings = { model.go(Screen.EnterPin()) },
             )
         }

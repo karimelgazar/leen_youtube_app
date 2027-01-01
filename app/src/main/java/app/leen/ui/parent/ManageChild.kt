@@ -140,6 +140,21 @@ private fun Options(model: AppModel, profile: Profile) {
         SwitchRow("Mix up the videos every day", "Pulling the videos down mixes them again. When off, each channel's newest videos come first.", profile.shuffle) { on ->
             edit { it.copy(shuffle = on) }
         }
+        SwitchRow(
+            "Prioritize videos without music (experimental)",
+            "Videos whose title says so, such as \u2068بدون موسيقى\u2069 or \u201cno music\u201d, come first. Nothing is hidden.",
+            profile.preferNoMusic,
+        ) { on -> edit { it.copy(preferNoMusic = on) } }
+        if (profile.preferNoMusic) Box(Modifier.padding(start = 32.dp)) {
+            val toHear = remember(profile) { model.videosToHear(profile) }
+            val progress = if (toHear.isEmpty()) "" else " Checked ${toHear.count(model.music::isChecked)} of ${toHear.size} so far."
+            SwitchRow(
+                "Use a local AI model to recognize music",
+                "Also listens to the first minute of the other videos, on this tablet. Needs about 0.4 MB per video, only on Wi-Fi. " +
+                    "It can mistake singing without instruments for music.$progress",
+                profile.listenForMusic,
+            ) { on -> edit { it.copy(listenForMusic = on) } }
+        }
         ChoiceRow(
             "Theme", "${profile.name} can also switch this from their picture.", listOf(null) + ThemeMode.entries, profile.theme,
             { it?.label ?: "App default" },

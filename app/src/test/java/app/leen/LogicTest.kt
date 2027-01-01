@@ -22,6 +22,8 @@ import app.leen.data.findEmoji
 import app.leen.data.parseEmoji
 import app.leen.data.typedEmoji
 import app.leen.library.buildFeed
+import app.leen.library.musicRank
+import app.leen.music.Heard
 import app.leen.youtube.YouTubeLink
 import app.leen.youtube.YouTubeParser
 import kotlinx.serialization.json.Json
@@ -79,6 +81,15 @@ class LogicTest {
         assertEquals(before.toSet(), after.toSet())
         assertEquals(setOf("a7", "b9"), after.take(2).map { it.id }.toSet())
         assertNotEquals(before, buildFeed(profile, all, 2))
+    }
+
+    @Test fun `videos without music come first, unknown ones before music`() {
+        val profile = child.copy(channels = listOf(Channel("A", "A")), shuffle = false)
+        val heard = mapOf("music" to Heard.MUSIC, "quiet" to Heard.NO_MUSIC, "label" to Heard.MUSIC)
+        val feed = buildFeed(
+            profile, mapOf("A" to videos("music", "unknown", "fresh", "quiet", "label")), 1, new = setOf("fresh"),
+        ) { musicRank(titleSaysNoMusic = it.id == "label", heard[it.id]) }
+        assertEquals(listOf("quiet", "label", "fresh", "unknown", "music"), feed.map { it.id })
     }
 
     @Test fun `daily limit counts down, can be extended and resets`() {

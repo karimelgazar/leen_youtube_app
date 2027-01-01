@@ -56,6 +56,10 @@ data class Profile(
     val theme: ThemeMode? = null,
     val playNext: Boolean = false,
     val shuffle: Boolean = true,
+    /** Videos whose title says they have no music come first. */
+    val preferNoMusic: Boolean = false,
+    /** Also listens to videos to find out. Only counts together with [preferNoMusic]. */
+    val listenForMusic: Boolean = false,
     /** Minutes per day; 0 means no limit. */
     val dailyMinutes: Int = 0,
     val watchedOn: String = "",

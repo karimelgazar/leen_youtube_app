@@ -15,6 +15,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.leen.data.ThemeMode
 import app.leen.ui.LeenScreens
 import app.leen.ui.LeenTheme
@@ -34,6 +36,10 @@ class MainActivity : ComponentActivity() {
             LeenTheme(model.theme) {
                 LaunchedEffect(model.screen, model.theme, model.engine.parentPage.isFullScreen) {
                     setUpWindow(model.screen)
+                }
+                val listens = model.family.profiles.any { it.preferNoMusic && it.listenForMusic }
+                LaunchedEffect(listens) {
+                    if (listens) repeatOnLifecycle(Lifecycle.State.STARTED) { model.listenForMusic() }
                 }
                 LeenScreens(model)
             }

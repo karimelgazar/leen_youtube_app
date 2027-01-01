@@ -2,6 +2,7 @@ package app.leen.library
 
 import app.leen.data.Profile
 import app.leen.data.Video
+import app.leen.music.Heard
 import kotlin.random.Random
 
 /**
@@ -9,6 +10,7 @@ import kotlin.random.Random
  * so one busy channel cannot crowd out the others.
  *
  * @param seed keeps a shuffled order stable, for example for one day.
+ * @param musicRank sorts the whole feed first, lowest in front.
  * @param new ids of videos that were just found; they come first.
  */
 fun buildFeed(
@@ -16,6 +18,7 @@ fun buildFeed(
     byChannel: Map<String, List<Video>>,
     seed: Long,
     new: Set<String> = emptySet(),
+    musicRank: (Video) -> Int = { 0 },
 ): List<Video> {
     val hidden = profile.hiddenVideos.mapTo(HashSet()) { it.id }
     val sources = buildList {
@@ -32,5 +35,14 @@ fun buildFeed(
         .flatMap { row -> sources.mapNotNull { it.getOrNull(row) } }
         .filter { it.id !in hidden }
         .distinctBy { it.id }
-        .sortedBy { it.id !in new }
+        .map { Triple(it, musicRank(it), it.id !in new) }
+        .sortedWith(compareBy({ it.second }, { it.third }))
+        .map { it.first }
+}
+
+/** 0 for videos without music, 2 for music, 1 when nobody knows. */
+fun musicRank(titleSaysNoMusic: Boolean, heard: Heard?): Int = when {
+    titleSaysNoMusic || heard == Heard.NO_MUSIC -> 0
+    heard == Heard.MUSIC -> 2
+    else -> 1
 }
