@@ -102,7 +102,11 @@ fun formatTime(seconds: Int): String {
 private fun JsonElement?.at(vararg path: String): JsonElement? =
     path.fold(this) { element, key -> (element as? JsonObject)?.get(key) }
 
-private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+/** Some titles contain line breaks, which would upset our one- and two-line texts. */
+private fun JsonObject.text(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.replace(LINE_BREAKS, " ")
+
+private val LINE_BREAKS = Regex("[\\n\\r\\u2028\\u2029]+")
 
 /** YouTube labels are either `simpleText` or a list of `runs`. */
 private fun JsonElement?.label(): String {
