@@ -10,11 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.leen.ui.LeenColors
-import app.leen.ui.common.SunriseScene
+import app.leen.ui.common.SkyScene
 
 @Composable
-fun Welcome(onStart: () -> Unit) = OnSunrise {
+fun Welcome(onStart: () -> Unit) = OnSky {
     Text("YouTube, but only what you chose", style = MaterialTheme.typography.displaySmall)
     Fact("You pick the channels and videos", "Your child sees those and nothing else. There is no search and no suggestions.")
     Fact("No ads, sponsors or Shorts", "They are blocked from the start. You can change this in settings.")
@@ -26,7 +25,7 @@ fun Welcome(onStart: () -> Unit) = OnSunrise {
 @Composable
 fun OfferSignIn(onSignIn: () -> Unit, onSkip: () -> Unit) {
     BackHandler {}
-    OnSunrise {
+    OnSky {
         Text("Sign in to YouTube?", style = MaterialTheme.typography.displaySmall)
         Text(
             "This is optional, but we recommend it. YouTube sometimes stops playing videos for people who are not " +
@@ -56,10 +55,10 @@ private fun Fact(title: String, detail: String) = Column {
     Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** A sheet over the sunrise, leaving the scenery visible beside it on a wide screen. */
+/** A sheet over the sky, leaving the scenery visible beside it on a wide screen. */
 @Composable
-private fun OnSunrise(content: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    SunriseScene(Modifier.fillMaxSize())
+private fun OnSky(content: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    SkyScene(Modifier.fillMaxSize())
     val wide = maxWidth > 840.dp
     Surface(
         modifier = Modifier
@@ -68,7 +67,7 @@ private fun OnSunrise(content: @Composable ColumnScope.() -> Unit) = BoxWithCons
             .padding(if (wide) 40.dp else 16.dp)
             .widthIn(max = 540.dp),
         shape = RoundedCornerShape(32.dp),
-        color = LeenColors.Mist,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
