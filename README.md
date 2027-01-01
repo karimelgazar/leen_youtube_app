@@ -32,6 +32,9 @@ them no update can be installed over the app, and removing it deletes the profil
 - When a child leaves the app, it covers the screen and asks for the PIN. Android
   needs the "Display over other apps" permission for that; parent mode asks for it.
 - Parents line up approved videos into playlists. Children only see the result.
+- If a parent wants it, videos without music come first. Titles are read for words
+  such as "بدون موسيقى"; optionally a small model (YAMNet by Google, Apache License
+  2.0) listens to the first minute of the others. It runs on the tablet.
 - Everything is stored on the tablet. There is no server.
 
 See [CLAUDE.md](CLAUDE.md) for the code structure and the rules to keep.

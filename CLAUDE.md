@@ -15,6 +15,7 @@ dependencies point downwards:
 | `AppModel.kt` | Connects the parts. Only actions that touch several parts belong here. |
 | `Approval.kt` | Looks up what a link points at, then asks who it is for |
 | `library/` | Videos of approved channels: fetching, caching, building a child's feed |
+| `music/` | Finds videos without music: `MusicTitles.kt` reads titles, `MusicEar.kt` runs a small model on the sound, `MusicFinder.kt` works through the videos |
 | `engine/` | GeckoView, its extensions, and the two web pages (child, parent) |
 | `youtube/` | Link parsing, search and lists from YouTube's undocumented JSON |
 | `ExitGuard.kt` | Asks for the PIN over other apps when a child leaves |
@@ -50,6 +51,10 @@ installed apps keep the old one.
   no profile uses, so keep a photo's path in a profile or lose it.
 - **Emoji list:** `assets/emoji.txt`, one `emoji|group|search words` per line, made
   from Unicode's emoji-test.txt and CLDR names in English and Arabic.
+- **Music:** new spellings go into `MusicTitles.kt`, written the way `simplify` leaves
+  them, with a real title in `MusicTitlesTest.kt`. The sound comes from
+  `YouTube.firstMinute`; if YouTube changes, only that part stops and titles still work.
+  Results are kept in `music.json`. `adb logcat -s Leen` shows every score.
 - **YouTube changed its page:** Shorts or layout is `page.css`; lists and search
   are `youtube/YouTubeParser.kt`.
 
