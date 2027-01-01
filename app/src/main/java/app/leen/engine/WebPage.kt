@@ -1,6 +1,7 @@
 package app.leen.engine
 
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ data class Playback(
     val buffering: Boolean,
     val ad: Boolean,
     val height: Int,
+    /** The first picture of this video is on the page. */
+    val picture: Boolean,
     val problem: String,
 )
 
@@ -54,6 +57,13 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
     var onSignedIn: (Boolean) -> Unit = {}
 
     private var allowedVideo: String? = null
+
+    /** YouTube's player is loaded and healthy, so the next video can go straight into it. */
+    private var reusable = false
+
+    /** What the last tap on play or pause asked for. Trusted until the page agrees. */
+    private var wantsPaused: Boolean? = null
+    private var wantedAt = 0L
     private var extension: WebExtension? = null
     private var port: WebExtension.Port? = null
 
@@ -140,24 +150,52 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
         allowedVideo = videoId
         playback = null
         loadFailed = false
+        wantsPaused = null
         session.setActive(true)
+        if (reusable && port != null) send("open") { put("video", videoId) } else openPage(videoId)
+    }
+
+    /** Loads YouTube's page afresh, for the first video or when swapping videos did not work. */
+    fun openPage(videoId: String) {
+        reusable = false
+        allowedVideo = videoId
         load("${YOUTUBE}watch?v=$videoId")
     }
+
+    /** Child page only: turns the sound on, once the picture can be seen. */
+    fun reveal() = send("reveal")
 
     fun stop() {
         allowedVideo = null
         playback = null
-        load("about:blank")
+        // Keeps a working player ready for the next video.
+        if (reusable && port != null) send("stop") else load("about:blank")
     }
 
-    fun play() = send("play")
+    fun play() = setPaused(false)
 
-    fun pause() = send("pause")
+    fun pause() = setPaused(true)
+
+    /** Updates the screen at once; the page follows a moment later. */
+    private fun setPaused(paused: Boolean) {
+        wantsPaused = paused
+        wantedAt = SystemClock.elapsedRealtime()
+        playback = playback?.copy(paused = paused)
+        send(if (paused) "pause" else "play")
+    }
+
+    private fun pausedNow(reported: Boolean): Boolean {
+        val wanted = wantsPaused ?: return reported
+        if (reported != wanted && SystemClock.elapsedRealtime() - wantedAt < PAUSE_TRUST_MS) return wanted
+        wantsPaused = null
+        return reported
+    }
 
     fun seekTo(seconds: Float) = send("seek") { put("to", seconds.toDouble()) }
 
     private fun reopen() {
         port = null
+        reusable = false
         playback = null
         session.open(runtime)
         val video = allowedVideo
@@ -199,7 +237,10 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
                 }
 
                 override fun onDisconnect(port: WebExtension.Port) {
-                    if (port === this@WebPage.port) this@WebPage.port = null
+                    if (port === this@WebPage.port) {
+                        this@WebPage.port = null
+                        reusable = false
+                    }
                 }
             })
             sendConfig()
@@ -208,20 +249,25 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
 
     private fun read(m: JSONObject) {
         if (!m.isNull("signedIn")) onSignedIn(m.getBoolean("signedIn"))
+        reusable = isChild && m.optBoolean("reusable") && m.optString("problem").isEmpty()
+        // Nothing was asked for, so this is only the idle player.
+        if (isChild && allowedVideo == null) return
         playback = Playback(
             videoId = m.optString("videoId"),
             time = m.optDouble("time", 0.0).toFloat(),
             duration = m.optDouble("duration", 0.0).toFloat(),
-            paused = m.optBoolean("paused", true),
+            paused = pausedNow(m.optBoolean("paused", true)),
             ended = m.optBoolean("ended"),
             buffering = m.optBoolean("buffering"),
             ad = m.optBoolean("ad"),
             height = m.optInt("height"),
+            picture = m.optBoolean("picture"),
             problem = m.optString("problem"),
         )
     }
 
     private fun sendConfig() = send("config") {
+        put("video", allowedVideo ?: JSONObject.NULL)
         put("mode", if (isChild) "child" else "parent")
         put("hideShorts", settings.hideShorts)
         put("quality", settings.quality.id)
@@ -233,6 +279,8 @@ class WebPage(private val runtime: GeckoRuntime, private val isChild: Boolean) {
     }
 
     private companion object {
+        const val PAUSE_TRUST_MS = 1_500L
+
         /** google.com and its country sites, such as accounts.google.com.eg. */
         val GOOGLE = Regex("""([a-z0-9-]+\.)*google\.(com|[a-z]{2}|com?\.[a-z]{2})""")
     }

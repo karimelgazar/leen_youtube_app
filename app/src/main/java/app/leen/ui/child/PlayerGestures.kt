@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,7 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val JUMP_SECONDS = 10
-private const val SHOW_MS = 900L
+const val JUMP_NOTICE_MS = 900L
 
 private enum class Level { VOLUME, BRIGHTNESS }
 
@@ -53,17 +54,16 @@ private enum class Level { VOLUME, BRIGHTNESS }
  * volume (right).
  */
 @Composable
-fun PlayerGestures(canSwipe: Boolean, onTap: () -> Unit, onJump: (Int) -> Unit) {
+fun PlayerGestures(canSwipe: Boolean, jumped: Int, onTap: () -> Unit, onJump: (Int) -> Unit) {
     val volume = rememberVolume()
     val brightness = rememberBrightness()
     val scope = rememberCoroutineScope()
     val tap by rememberUpdatedState(onTap)
     val jump by rememberUpdatedState(onJump)
-    var jumped by remember { mutableIntStateOf(0) }
+    val jumping by rememberUpdatedState(jumped != 0)
     var level by remember { mutableStateOf<Level?>(null) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(jumped) { if (jumped != 0) { delay(SHOW_MS); jumped = 0 } }
-    LaunchedEffect(level, dragging) { if (!dragging) { delay(SHOW_MS); level = null } }
+    LaunchedEffect(level, dragging) { if (!dragging) { delay(JUMP_NOTICE_MS); level = null } }
 
     Box(
         Modifier.fillMaxSize().pointerInput(canSwipe) {
@@ -108,11 +108,10 @@ fun PlayerGestures(canSwipe: Boolean, onTap: () -> Unit, onJump: (Int) -> Unit) 
                 }
                 val now = System.currentTimeMillis()
                 // After a double tap, every further tap jumps again.
-                val wait = if (jumped != 0) SHOW_MS else viewConfiguration.doubleTapTimeoutMillis
+                val wait = if (jumping) JUMP_NOTICE_MS else viewConfiguration.doubleTapTimeoutMillis
                 if (side != 0 && side == lastSide && now - lastTap < wait) {
                     single?.cancel()
                     jump(side * JUMP_SECONDS)
-                    jumped = (if (jumped * side > 0) jumped else 0) + side * JUMP_SECONDS
                 } else {
                     single?.cancel()
                     single = scope.launch {
@@ -125,12 +124,6 @@ fun PlayerGestures(canSwipe: Boolean, onTap: () -> Unit, onJump: (Int) -> Unit) 
             }
         }
     ) {
-        Notice(jumped != 0, if (jumped < 0) Alignment.CenterStart else Alignment.CenterEnd) {
-            // Keeps its last value while fading out.
-            val shown = remember { mutableIntStateOf(jumped) }
-            if (jumped != 0) shown.intValue = jumped
-            JumpIcon(shown.intValue, 84.dp)
-        }
         Notice(level != null, Alignment.TopCenter) {
             val shown = remember { mutableStateOf(level) }
             if (level != null) shown.value = level
@@ -148,11 +141,28 @@ fun PlayerGestures(canSwipe: Boolean, onTap: () -> Unit, onJump: (Int) -> Unit) 
     }
 }
 
+/** Shows how far a double tap or a jump button went, at the side it went to. */
 @Composable
-private fun BoxScope.Notice(visible: Boolean, where: Alignment, content: @Composable ColumnScope.() -> Unit) =
+fun BoxScope.JumpNotice(jumped: Int) {
+    // Keeps its last value, and so its side, while fading out.
+    val shown = remember { mutableIntStateOf(JUMP_SECONDS) }
+    if (jumped != 0) shown.intValue = jumped
+    Notice(jumped != 0, if (shown.intValue < 0) Alignment.CenterStart else Alignment.CenterEnd, darkness = 0.3f) {
+        // Fainter than the real buttons, so nobody takes it for one.
+        Box(Modifier.alpha(0.6f)) { JumpIcon(shown.intValue, 84.dp) }
+    }
+}
+
+@Composable
+private fun BoxScope.Notice(
+    visible: Boolean,
+    where: Alignment,
+    darkness: Float = 0.8f,
+    content: @Composable ColumnScope.() -> Unit,
+) =
     AnimatedVisibility(visible, Modifier.align(where).padding(horizontal = 72.dp, vertical = 36.dp), fadeIn(), fadeOut()) {
         Column(
-            Modifier.clip(CircleShape).background(LeenColors.Night.copy(alpha = 0.8f)).padding(horizontal = 32.dp, vertical = 20.dp),
+            Modifier.clip(CircleShape).background(LeenColors.Night.copy(alpha = darkness)).padding(horizontal = 32.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )

@@ -42,6 +42,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 private const val START_TIMEOUT_MS = 30_000L
+private const val SWAP_TIMEOUT_MS = 6_000L
 private const val CONTROLS_MS = 3_500L
 
 /**
@@ -61,8 +62,12 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
     // Where the last jump went. The page needs a moment to report it, and quick taps add up.
     var jumpedTo by remember(video.id) { mutableStateOf<Float?>(null) }
     var jumps by remember { mutableIntStateOf(0) }
+    // Seconds jumped by the latest run of taps, shown for a moment.
+    var jumped by remember { mutableIntStateOf(0) }
     LaunchedEffect(jumps) {
-        delay(1_200)
+        delay(JUMP_NOTICE_MS)
+        jumped = 0
+        delay(300)
         jumpedTo = null
     }
     fun jump(seconds: Int) {
@@ -71,6 +76,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
         val to = ((jumpedTo ?: now.time) + seconds).coerceIn(0f, (now.duration - 1).coerceAtLeast(0f))
         jumpedTo = to
         jumps++
+        jumped = (if (jumped * seconds > 0) jumped else 0) + seconds
         page.seekTo(to)
     }
 
@@ -83,17 +89,28 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
         when (status) {
             EngineStatus.READY -> {
                 page.playOnly(video.id)
-                delay(START_TIMEOUT_MS)
+                delay(SWAP_TIMEOUT_MS)
+                // Nothing at all from the new video: start over with a fresh page.
+                if (!started && page.playback?.videoId != video.id) page.openPage(video.id)
+                delay(START_TIMEOUT_MS - SWAP_TIMEOUT_MS)
                 if (!started) problem = true
             }
             EngineStatus.FAILED -> problem = true
             EngineStatus.STARTING -> Unit
         }
     }
+    LaunchedEffect(video.id, started) {
+        if (!started) return@LaunchedEffect
+        // Lets the cover go before the sound comes.
+        withFrameNanos { }
+        page.reveal()
+    }
     LaunchedEffect(playback) {
         val now = playback ?: return@LaunchedEffect
         val unwantedAd = now.ad && settings.blockAds
-        if (now.videoId == video.id && !now.paused && now.time > 0 && !unwantedAd) started = true
+        if (now.videoId == video.id && !now.paused && now.picture && !unwantedAd && !started) {
+            started = true
+        }
         when {
             // YouTube moved on to something nobody approved.
             started && !now.ad && now.videoId.isNotEmpty() && now.videoId != video.id -> leave()
@@ -127,7 +144,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
         val hidden = !started || problem || (playback?.ad == true && settings.blockAds)
         if (hidden) Cover(video, problem)
         // Takes every touch before it can reach the web page.
-        PlayerGestures(settings.swipeControls, onTap = { controls = !controls }, onJump = ::jump)
+        PlayerGestures(settings.swipeControls, jumped, onTap = { controls = !controls }, onJump = ::jump)
         AnimatedVisibility(controls && !hidden && playback != null, enter = fadeIn(), exit = fadeOut()) {
             if (playback != null) {
                 Controls(
@@ -138,6 +155,7 @@ fun Watch(model: AppModel, profile: Profile, video: Video, playlistId: String?) 
                 )
             }
         }
+        JumpNotice(jumped)
         if (controls || hidden) {
             RoundButton("Back to videos", leave, 72.dp, Modifier.align(Alignment.TopStart).padding(24.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(38.dp), tint = Color.White)
