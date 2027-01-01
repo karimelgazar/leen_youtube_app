@@ -118,6 +118,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun refresh(channels: List<Channel>, force: Boolean = false) =
         library.refresh(channels, withShorts = !family.settings.hideShorts, force)
 
+    /** A child pulled the page down: new uploads and a new mix. */
+    suspend fun reload(profile: Profile) = library.reload(profile, withShorts = !family.settings.hideShorts)
+
     fun approveChannel(channel: Channel, children: Set<String>) {
         family.edit { it.withChannelFor(channel, children) }
         if (children.isNotEmpty()) refresh(listOf(channel))

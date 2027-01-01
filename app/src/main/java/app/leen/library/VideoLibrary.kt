@@ -14,6 +14,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -29,14 +31,48 @@ class VideoLibrary(
     private val cache = mutableStateMapOf<String, CachedVideos>().apply { putAll(store.load()) }
     private val inProgress = mutableStateMapOf<String, Unit>()
 
+    /** How often each child asked for a new mix since the app started. */
+    private val mixes = mutableStateMapOf<String, Int>()
+
+    /** Videos found by the last [reload], shown first. */
+    private var new by mutableStateOf(emptySet<String>())
+
     val refreshing get() = inProgress.isNotEmpty()
     var refreshFailed by mutableStateOf(false)
         private set
 
     fun videosOf(channel: Channel): List<Video> = cache[channel.id]?.videos.orEmpty()
 
-    fun feed(profile: Profile): List<Video> =
-        buildFeed(profile, profile.channels.associate { it.id to videosOf(it) }, LocalDate.now().toEpochDay())
+    fun feed(profile: Profile): List<Video> = buildFeed(
+        profile,
+        profile.channels.associate { it.id to videosOf(it) },
+        seed = LocalDate.now().toEpochDay() + 1_000_003L * (mixes[profile.id] ?: 0),
+        new = new,
+    )
+
+    /** Looks for new uploads, then mixes this child's videos again, all in one step. Also mixes offline. */
+    suspend fun reload(profile: Profile, withShorts: Boolean) = coroutineScope {
+        val now = System.currentTimeMillis()
+        // Children pull again and again; YouTube need not hear about every time.
+        val due = profile.channels.filter { now - (cache[it.id]?.fetchedAt ?: 0) > MIN_AGE_MS }
+        val found = due.map { channel ->
+            async {
+                channel.id to runCatching { youTube.channelVideos(channel, withShorts) }
+                    .onFailure { Log.w("Leen", "Could not refresh a channel", it) }.getOrNull()
+            }
+        }.awaitAll()
+        ensureActive()
+        if (due.isNotEmpty()) {
+            new = found.flatMapTo(HashSet()) { (id, videos) ->
+                val known = cache[id]?.videos?.mapTo(HashSet()) { it.id } ?: return@flatMapTo emptyList()
+                videos.orEmpty().map { it.id }.filter { it !in known }
+            }
+            found.forEach { (id, videos) -> if (videos != null) cache[id] = CachedVideos(now, withShorts, videos) }
+            refreshFailed = found.any { it.second == null }
+            store.save(cache.toMap())
+        }
+        mixes[profile.id] = (mixes[profile.id] ?: 0) + 1
+    }
 
     /** Gets new uploads for channels not checked recently. Old lists stay usable offline. */
     fun refresh(channels: List<Channel>, withShorts: Boolean, force: Boolean = false) {
@@ -65,6 +101,7 @@ class VideoLibrary(
     }
 
     private companion object {
+        const val MIN_AGE_MS = 60 * 1000L
         const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
     }
 }

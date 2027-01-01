@@ -4,10 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -15,10 +19,12 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +52,8 @@ import app.leen.ui.common.ThemeRevealBox
 import app.leen.ui.common.VideoPicture
 import app.leen.ui.common.rememberThemeReveal
 import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 private val tileShape = RoundedCornerShape(24.dp)
@@ -162,13 +170,31 @@ private fun ChosenChannel(channel: Channel, onClear: () -> Unit) = Surface(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
     val feed by remember(profile) { derivedStateOf { model.library.feed(profile) } }
     val videos = remember(feed, chosen) { if (chosen == null) feed else feed.filter { it.channelId == chosen.id } }
-    when {
+    val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var reloading by remember { mutableStateOf(false) }
+    val reload: () -> Unit = {
+        reloading = true
+        scope.launch {
+            try {
+                // Long enough to see that something happens.
+                joinAll(launch { model.reload(profile) }, launch { delay(700) })
+                grid.scrollToItem(0)
+            } finally {
+                reloading = false
+            }
+        }
+    }
+    PullToRefreshBox(reloading, reload, Modifier.fillMaxSize()) { when {
         videos.isNotEmpty() -> LazyVerticalGrid(
             columns = GridCells.Adaptive(300.dp),
+            modifier = Modifier.fillMaxSize(),
+            state = grid,
             contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
@@ -180,9 +206,9 @@ private fun VideoGrid(model: AppModel, profile: Profile, chosen: Channel?) {
             }
         }
         model.library.refreshing -> Message { CircularProgressIndicator(Modifier.size(64.dp)) }
-        model.library.refreshFailed -> Message { Words("No internet", "Check the Wi-Fi, then open this profile again.") }
+        model.library.refreshFailed -> Message { Words("No internet", "Check the Wi-Fi, then pull down to try again.") }
         else -> Message { Words("No videos yet", "A parent can add some from parent mode.") }
-    }
+    } }
 }
 
 @Composable
@@ -202,8 +228,12 @@ private fun Tile(title: String, onClick: () -> Unit, picture: @Composable () -> 
 }
 
 @Composable
+private fun Modifier.verticalPull() = scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+
+@Composable
 private fun Message(content: @Composable () -> Unit) =
-    Box(Modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) { content() }
+    // Scrollable only so that pulling down works here too.
+    Box(Modifier.fillMaxSize().verticalPull().padding(40.dp), contentAlignment = Alignment.Center) { content() }
 
 @Composable
 private fun Words(title: String, detail: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -137,7 +137,7 @@ private fun Options(model: AppModel, profile: Profile) {
         SwitchRow("Play the next video automatically", "Only approved videos. When off, the app returns to the pictures.", profile.playNext) { on ->
             edit { it.copy(playNext = on) }
         }
-        SwitchRow("Mix up the videos every day", "When off, each channel's newest videos come first.", profile.shuffle) { on ->
+        SwitchRow("Mix up the videos every day", "Pulling the videos down mixes them again. When off, each channel's newest videos come first.", profile.shuffle) { on ->
             edit { it.copy(shuffle = on) }
         }
         ChoiceRow(
