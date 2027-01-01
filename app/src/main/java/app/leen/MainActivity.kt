@@ -106,6 +106,12 @@ class MainActivity : ComponentActivity() {
         model.onBackInFront()
     }
 
+    /** Windows of other apps, such as a downloader's, bring the system bars back. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) setUpWindow(model.screen)
+    }
+
     override fun onStop() {
         // Some ways out, such as the notification shade, skip onUserLeaveHint.
         // Turning the screen off also ends up here, but is not leaving.
