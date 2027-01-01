@@ -16,9 +16,21 @@ data class Settings(
     val blockAds: Boolean = true,
     val skipSponsors: Boolean = true,
     val quality: Quality = Quality.P1080,
-    val lockTablet: Boolean = false,
+    /** Crop videos so they reach every edge of the screen. */
+    val fillScreen: Boolean = false,
+    /** Swiping up or down over a video changes its volume or brightness. */
+    val swipeControls: Boolean = true,
+    val theme: ThemeMode = ThemeMode.LIGHT,
+    /** Ask for the PIN when a child tries to leave the app. */
+    val pinToLeave: Boolean = true,
     val signedIn: Boolean = false,
 )
+
+@Serializable
+enum class ThemeMode(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+}
 
 /** [id] is YouTube's own name for the quality. */
 @Serializable
@@ -39,6 +51,9 @@ data class Profile(
     val videos: List<Video> = emptyList(),
     /** Videos never shown, even when their channel is approved. */
     val hiddenVideos: List<Video> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
+    /** Null follows the app's default. */
+    val theme: ThemeMode? = null,
     val playNext: Boolean = false,
     val shuffle: Boolean = true,
     /** Minutes per day; 0 means no limit. */
@@ -48,6 +63,14 @@ data class Profile(
     /** Minutes a parent added for [watchedOn] only. */
     val extraMinutes: Int = 0,
 ) {
+    /** Whether a parent's approval covers this video, by itself or through its channel. */
+    fun allows(video: Video): Boolean =
+        hiddenVideos.none { it.id == video.id } &&
+            (videos.any { it.id == video.id } || channels.any { it.id == video.channelId })
+
+    /** A playlist never brings back a video whose approval was taken away. */
+    fun playable(playlist: Playlist): List<Video> = playlist.videos.filter(::allows)
+
     fun secondsLeft(today: String): Int? {
         if (dailyMinutes == 0) return null
         if (watchedOn != today) return dailyMinutes * 60
@@ -62,9 +85,13 @@ data class Profile(
         watched(today, 0).let { it.copy(extraMinutes = it.extraMinutes + minutes) }
 }
 
-/** A photo if [photo] is set, otherwise [emoji] on a coloured circle. */
+/** Videos a parent lined up to play one after the other. */
 @Serializable
-data class Avatar(val emoji: String, val color: Int, val photo: String? = null)
+data class Playlist(val id: String, val name: String, val videos: List<Video>)
+
+/** A photo if [photo] is set, otherwise [emoji] on a circle coloured to match. */
+@Serializable
+data class Avatar(val emoji: String, val photo: String? = null)
 
 @Serializable
 data class Channel(val id: String, val title: String, val image: String = "", val detail: String = "")

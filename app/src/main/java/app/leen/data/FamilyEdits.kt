@@ -9,6 +9,15 @@ fun AppState.withProfile(profile: Profile): AppState =
         copy(profiles = profiles + profile)
     }
 
+fun Profile.withPlaylist(playlist: Playlist): Profile =
+    if (playlists.any { it.id == playlist.id }) {
+        copy(playlists = playlists.map { if (it.id == playlist.id) playlist else it })
+    } else {
+        copy(playlists = playlists + playlist)
+    }
+
+fun Profile.withoutPlaylist(id: String): Profile = copy(playlists = playlists.filter { it.id != id })
+
 /** Makes exactly [children] have this channel. */
 fun AppState.withChannelFor(channel: Channel, children: Set<String>): AppState = editProfiles { profile ->
     val others = profile.channels.filter { it.id != channel.id }
@@ -18,6 +27,12 @@ fun AppState.withChannelFor(channel: Channel, children: Set<String>): AppState =
         else -> profile.copy(channels = profile.channels + channel)
     }
 }
+
+/** Children who do not have this channel yet. */
+fun List<Profile>.lacking(channel: Channel): List<Profile> = filter { p -> p.channels.none { it.id == channel.id } }
+
+/** Children who cannot watch this video yet, neither by itself nor through its channel. */
+fun List<Profile>.lacking(video: Video): List<Profile> = filter { !it.allows(video) }
 
 /** Fills in the picture and name of a channel wherever it is already approved. */
 fun AppState.withChannelDetails(channel: Channel): AppState = editProfiles { profile ->
