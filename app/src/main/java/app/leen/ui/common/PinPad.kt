@@ -28,21 +28,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.leen.data.PIN_LENGTH
-import app.leen.ui.LeenColors
 import kotlinx.coroutines.delay
 
-/** Full-screen keypad. [onComplete] returns an error message, or null when the PIN was accepted. */
+/** Full-screen keypad, with room for something else under the text. [onComplete] returns an error message, or null when the PIN was accepted. */
 @Composable
 fun PinPad(
     title: String,
     help: String,
     lockedUntil: Long = 0,
     onBack: (() -> Unit)?,
+    below: @Composable () -> Unit = {},
     onComplete: (String) -> String?,
 ) {
     var pin by remember(title) { mutableStateOf("") }
@@ -68,23 +67,24 @@ fun PinPad(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(LeenColors.Dusk), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         val wide = maxWidth > maxHeight
         val words: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, style = MaterialTheme.typography.displaySmall, color = Color.White)
-                Text(help, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
+                Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(help, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     repeat(PIN_LENGTH) { index ->
                         val filled = index < pin.length
                         Box(
                             Modifier.size(22.dp).clip(CircleShape)
-                                .background(if (filled) LeenColors.Sun else Color.White.copy(alpha = 0.25f))
+                                .background(if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
                 }
                 val problem = if (wait > 0) "Too many tries. Wait $wait seconds." else error
-                Text(problem.orEmpty(), style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFB4A6))
+                Text(problem.orEmpty(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                below()
             }
         }
         val keys: @Composable () -> Unit = {
@@ -108,7 +108,7 @@ fun PinPad(
                 horizontalArrangement = Arrangement.spacedBy(72.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                words(Modifier.size(width = 380.dp, height = 300.dp))
+                words(Modifier.size(width = 380.dp, height = 360.dp))
                 keys()
             }
         } else {
@@ -119,7 +119,7 @@ fun PinPad(
         }
         if (onBack != null) {
             IconButton(onBack, Modifier.align(Alignment.TopStart).padding(20.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onBackground)
             }
         }
     }
@@ -129,11 +129,11 @@ fun PinPad(
 private fun Key(label: String, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(84.dp).clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.12f))
+            .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.headlineLarge, color = Color.White)
+        Text(label, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }

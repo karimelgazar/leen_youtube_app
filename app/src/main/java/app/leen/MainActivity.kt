@@ -1,10 +1,10 @@
 package app.leen
 
-import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -15,8 +15,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.leen.data.ThemeMode
 import app.leen.ui.LeenScreens
 import app.leen.ui.LeenTheme
+import app.leen.ui.common.PinToLeave
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -29,8 +31,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readShare(intent)
         setContent {
-            LeenTheme {
-                LaunchedEffect(model.screen, model.family.settings.lockTablet, model.engine.parentPage.isFullScreen) {
+            LeenTheme(model.theme) {
+                LaunchedEffect(model.screen, model.theme, model.engine.parentPage.isFullScreen) {
                     setUpWindow(model.screen)
                 }
                 LeenScreens(model)
@@ -56,21 +58,35 @@ class MainActivity : ComponentActivity() {
         if (forChild || model.engine.parentPage.isFullScreen) bars.hide(WindowInsetsCompat.Type.systemBars())
         else bars.show(WindowInsetsCompat.Type.systemBars())
 
-        // Light icons on the dark screens, dark icons in parent mode.
-        bars.isAppearanceLightStatusBars = !(forChild || screen.isDark)
+        bars.isAppearanceLightStatusBars = model.theme == ThemeMode.LIGHT
+        bars.isAppearanceLightNavigationBars = model.theme == ThemeMode.LIGHT
 
         if (watching) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation =
             if (watching) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
 
-        // Android's own screen pinning keeps a child inside the app.
-        val pinned = getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-        val wantPinned = model.family.settings.lockTablet && (watching || screen is Screen.Child)
-        when {
-            wantPinned && !pinned -> startLockTask()
-            pinned && (screen is Screen.Parent || !model.family.settings.lockTablet) -> stopLockTask()
+    /** Called when someone goes Home or switches apps, before the other app appears. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        guardExit()
+    }
+
+    private fun guardExit() {
+        if (!model.guardsExit) return
+        model.exitGuard.show {
+            LeenTheme(model.family.settings.theme) {
+                PinToLeave(
+                    model.lock,
+                    onUnlocked = {
+                        model.allowLeaving()
+                        model.exitGuard.hide()
+                    },
+                    onStay = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                )
+            }
         }
     }
 
@@ -79,7 +95,15 @@ class MainActivity : ComponentActivity() {
         model.onReturn()
     }
 
+    override fun onResume() {
+        super.onResume()
+        model.onBackInFront()
+    }
+
     override fun onStop() {
+        // Some ways out, such as the notification shade, skip onUserLeaveHint.
+        // Turning the screen off also ends up here, but is not leaving.
+        if (getSystemService(PowerManager::class.java).isInteractive) guardExit()
         model.onLeave()
         super.onStop()
     }
